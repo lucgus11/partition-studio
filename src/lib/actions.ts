@@ -1,0 +1,520 @@
+import { host } from '../engine/host';
+import { DRUM_PIECES } from '../model/instruments';
+import * as ops from '../model/ops';
+import { keyAlters, LETTER_PC } from '../model/pitch';
+import { beatStarts, getBar } from '../model/ops';
+import { newScore, type NewScoreOptions } from '../model/factory';
+import type { BeatM, Caret, Clef, Dur, DynamicMark, ScoreM, Selection, Spell } from '../model/types';
+import { encodeMp3, encodeWav } from '../io/audio';
+import { downloadBlob, readFileBytes, safeName } from '../io/download';
+import { importAlphaFile } from '../io/importAlpha';
+import { exportJson, importJson } from '../io/json';
+import { parseMidi } from '../io/midiImport';
+import { toMusicXml, toMxl } from '../io/musicxml';
+import { clampCaret, selectionRange, useStore } from '../store/useStore';
+
+const S = () => useStore.getState();
+
+// ───────────────────────── Curseur & sélection ─────────────────────────
+
+export function caret(): Caret {
+  const st = S();
+  return clampCaret(st.score, st.selection?.head ?? { track: 0, staff: 0, bar: 0, beat: 0 });
+}
+
+export function selectCaret(c: Caret, extend = false) {
+  S().select(clampCaret(S().score, c), extend);
+}
+
+export function moveCaret(dir: -1 | 1, extend = false) {
+  const { score } = S();
+  const c = caret();
+  const bar = getBar(score, c);
+  if (!bar) return;
+  let { bar: bi, beat } = c;
+  beat += dir;
+  if (beat < 0) {
+    if (bi === 0) return;
+    bi--;
+    beat = (getBar(score, { ...c, bar: bi })?.beats.length ?? 1) - 1;
+  } else if (beat >= bar.beats.length) {
+    if (bi >= score.measures.length - 1) return;
+    bi++;
+    beat = 0;
+  }
+  selectCaret({ ...c, bar: bi, beat }, extend);
+  scrollToCaret();
+}
+
+export function moveBar(dir: -1 | 1, extend = false) {
+  const c = caret();
+  const bi = Math.max(0, Math.min(S().score.measures.length - 1, c.bar + dir));
+  selectCaret({ ...c, bar: bi, beat: 0 }, extend);
+}
+
+/** Déplace le curseur vers la portée précédente / suivante (toutes pistes confondues). */
+export function moveStaff(dir: -1 | 1) {
+  const { score } = S();
+  const c = caret();
+  const flat: { track: number; staff: number }[] = [];
+  score.tracks.forEach((t, ti) => t.staves.forEach((_s, si) => flat.push({ track: ti, staff: si })));
+  const i = flat.findIndex((f) => f.track === c.track && f.staff === c.staff);
+  const n = flat[Math.max(0, Math.min(flat.length - 1, i + dir))];
+  selectCaret({ ...c, track: n.track, staff: n.staff, beat: 0 });
+}
+
+export function selectAll() {
+  const { score } = S();
+  const c = caret();
+  const lastBar = score.measures.length - 1;
+  const lastBeat = (getBar(score, { ...c, bar: lastBar })?.beats.length ?? 1) - 1;
+  S().setSelection({ anchor: { ...c, bar: 0, beat: 0 }, head: { ...c, bar: lastBar, beat: lastBeat } });
+}
+
+export function selectBar(bar: number, track?: number, staff?: number) {
+  const { score } = S();
+  const c = caret();
+  const t = track ?? c.track;
+  const st = staff ?? c.staff;
+  const n = (getBar(score, { track: t, staff: st, bar })?.beats.length ?? 1) - 1;
+  S().setSelection({ anchor: { track: t, staff: st, bar, beat: 0 }, head: { track: t, staff: st, bar, beat: n } });
+}
+
+function scrollToCaret() {
+  /* l'utilisateur voit la sélection ; le défilement automatique est géré par la vue */
+  window.dispatchEvent(new CustomEvent('ps-scroll-caret'));
+}
+
+// ───────────────────────── Saisie ─────────────────────────
+
+function drumFromHalf(half: number): number {
+  let best = DRUM_PIECES[0];
+  for (const d of DRUM_PIECES) if (Math.abs(d.line - half) < Math.abs(best.line - half)) best = d;
+  return best.midi;
+}
+export { drumFromHalf };
+
+export interface InsertOptions {
+  midi: number;
+  spell?: Spell;
+  addToChord?: boolean;
+  rest?: boolean;
+  advance?: boolean;
+  at?: Caret;
+  audition?: boolean;
+  /** Ne pas déplacer la sélection (ajout à un accord déjà saisi). */
+  keepSelection?: boolean;
+}
+
+/** Pose une note (ou un silence) à la position du curseur avec la durée courante de la palette. */
+export function insertNote(o: InsertOptions): Caret | null {
+  const st = S();
+  const at = clampCaret(st.score, o.at ?? caret());
+  const tm = st.score.tracks[at.track];
+  const bar = getBar(st.score, at);
+  if (!tm || !bar) return null;
+  const tick = beatStarts(bar.beats)[at.beat] ?? 0;
+  const inp = st.input;
+  let result: ops.EntryResult | undefined;
+  let advanced: Caret | null = null;
+  st.edit(
+    o.rest ? 'Silence' : 'Note',
+    (d) => {
+      result = ops.enterAt(d, at, tick, {
+        dur: inp.dur,
+        dots: inp.dots,
+        tuplet: inp.tuplet,
+        rest: o.rest,
+        note: o.rest ? undefined : { midi: o.midi, ...(o.spell ? { spell: o.spell } : {}) },
+        addToChord: o.addToChord,
+      });
+      if (result && o.advance && result.next.bar >= d.measures.length) ops.insertMeasures(d, d.measures.length, 1);
+      if (result) advanced = o.advance && !o.addToChord ? result.next : result.caret;
+    },
+    () => (o.keepSelection ? S().selection : advanced ? { anchor: advanced, head: advanced } : S().selection),
+  );
+  if (inp.acc && !o.rest) S().setInput({ acc: undefined });
+  if (o.audition !== false && !o.rest && result) host.audition(tm, [o.midi]);
+  return result ? result.caret : null;
+}
+
+/** Octave la plus proche de la note précédente pour une lettre (0 = Do … 6 = Si). */
+export function nearestPitch(letter: number, ref: number, key: number): number {
+  const base = LETTER_PC[letter] + keyAlters(key)[letter];
+  let best = base + 12 * Math.floor(ref / 12);
+  for (const cand of [best - 12, best, best + 12]) if (Math.abs(cand - ref) < Math.abs(best - ref)) best = cand;
+  return best;
+}
+
+function referencePitch(): number {
+  const { score } = S();
+  const c = caret();
+  const tm = score.tracks[c.track];
+  const clef: Clef = tm.staves[c.staff]?.clef ?? 'treble';
+  const def = clef === 'bass' ? 48 : clef === 'alto' ? 60 : 67;
+  // dernière note à gauche du curseur
+  for (let bi = c.bar; bi >= Math.max(0, c.bar - 3); bi--) {
+    const beats = getBar(score, { ...c, bar: bi })?.beats ?? [];
+    for (let i = bi === c.bar ? c.beat - 1 : beats.length - 1; i >= 0; i--) {
+      const b = beats[i];
+      if (b && !b.rest && b.notes.length) return b.notes[b.notes.length - 1].midi;
+    }
+  }
+  const cur = getBar(score, c)?.beats[c.beat];
+  if (cur && !cur.rest && cur.notes.length) return cur.notes[0].midi;
+  return def;
+}
+
+/** Saisie au clavier : lettre A-G (La…Sol) → note. */
+export function typeLetter(letterName: string, chord: boolean) {
+  const idx = 'CDEFGAB'.indexOf(letterName.toUpperCase());
+  if (idx < 0) return;
+  const st = S();
+  const c = caret();
+  const tm = st.score.tracks[c.track];
+  if (tm.kind === 'drums') return;
+  const key = st.score.measures[c.bar].key;
+  const ref = referencePitch();
+  let midi = nearestPitch(idx, ref, key);
+  let spell: Spell | undefined;
+  if (st.input.acc) {
+    // altération explicite : on part de la note naturelle
+    midi = nearestPitch(idx, ref, 0) + (st.input.acc === 'sharp' ? 1 : st.input.acc === 'flat' ? -1 : 0);
+    spell = st.input.acc;
+  }
+  // Curseur sur une note déjà écrite : la saisie continue au temps suivant (Maj+lettre = accord)
+  let at: Caret | undefined;
+  if (!chord) {
+    const cur = getBar(st.score, c)?.beats[c.beat];
+    if (cur && !cur.rest) {
+      const nxt = nextCaret(c);
+      if (nxt) at = nxt;
+      else {
+        st.edit('Ajouter une mesure', (d) => ops.insertMeasures(d, d.measures.length, 1), 'keep');
+        at = { ...c, bar: S().score.measures.length - 1, beat: 0 };
+      }
+    }
+  }
+  insertNote({ midi, spell, addToChord: chord, advance: !chord, at });
+}
+
+function nextCaret(c: Caret): Caret | null {
+  const { score } = S();
+  const bar = getBar(score, c);
+  if (!bar) return null;
+  if (c.beat + 1 < bar.beats.length) return { ...c, beat: c.beat + 1 };
+  if (c.bar + 1 < score.measures.length) return { ...c, bar: c.bar + 1, beat: 0 };
+  return null;
+}
+
+export function insertRest() {
+  insertNote({ midi: 0, rest: true, advance: true });
+}
+
+// ───────────────────────── Modification de la sélection ─────────────────────────
+
+function range() {
+  return selectionRange(S().selection) ?? selectionRange({ anchor: caret(), head: caret() });
+}
+
+export function deleteSelection() {
+  const r = range();
+  if (!r) return;
+  S().edit('Supprimer', (d) => ops.deleteRange(d, r));
+}
+
+export function shiftPitch(semitones: number) {
+  const r = range();
+  if (!r) return;
+  const before = S().score;
+  S().edit('Hauteur', (d) => ops.shiftPitch(d, r, semitones));
+  const c = caret();
+  const b = getBar(S().score, c)?.beats[c.beat];
+  if (b && !b.rest && before !== S().score) host.audition(S().score.tracks[c.track], b.notes.map((n) => n.midi));
+}
+
+export function setDuration(dur: Dur) {
+  const st = S();
+  st.setInput({ dur });
+  if (st.input.mode === 'select' && st.selection) {
+    const r = range()!;
+    st.edit('Durée', (d) => ops.setDuration(d, r, { dur }));
+  }
+}
+
+export function toggleDot() {
+  const st = S();
+  const dots = ((st.input.dots + 1) % 3) as 0 | 1 | 2;
+  st.setInput({ dots: dots === 2 ? 0 : dots });
+  if (st.input.mode === 'select' && st.selection) {
+    const r = range()!;
+    st.edit('Pointée', (d) => ops.setDuration(d, r, { dots: dots === 2 ? 0 : dots }));
+  }
+}
+
+export function setTuplet(n: number | undefined) {
+  const st = S();
+  const next = st.input.tuplet === n ? undefined : n;
+  st.setInput({ tuplet: next });
+  if (st.input.mode === 'select' && st.selection) {
+    const r = range()!;
+    st.edit('N-olet', (d) => ops.setDuration(d, r, { tuplet: next ?? null }));
+  }
+}
+
+export function setAccidental(acc: Spell | undefined) {
+  const st = S();
+  const next = st.input.acc === acc ? undefined : acc;
+  st.setInput({ acc: next });
+  if (st.input.mode === 'select' && st.selection) {
+    const c = caret();
+    const r = range()!;
+    const same = r.from.bar === r.to.bar && r.from.beat === r.to.beat;
+    if (same) st.edit('Altération', (d) => ops.setAccidentalOnNotes(d, c, next));
+  }
+}
+
+export function setDynamic(dyn: DynamicMark) {
+  const r = range();
+  if (r) S().edit('Nuance', (d) => ops.setDynamic(d, r, dyn));
+}
+
+export function toggleArticulation(flag: 'staccato' | 'accent' | 'marcato' | 'tenuto' | 'fermata') {
+  const r = range();
+  if (r) S().edit('Articulation', (d) => ops.toggleFlag(d, r, flag));
+}
+
+export function setCresc(kind: 'cresc' | 'decresc') {
+  const r = range();
+  if (!r) return;
+  S().edit('Soufflet', (d) => {
+    const b = getBar(d, { track: r.track, staff: r.staff, bar: r.from.bar })?.beats[r.from.beat];
+    if (!b) return;
+    if (b.cresc === kind) delete b.cresc;
+    else b.cresc = kind;
+  });
+}
+
+export function toggleTie() {
+  const r = range();
+  if (r) S().edit('Liaison', (d) => ops.toggleTie(d, r));
+}
+
+export function toggleSlur() {
+  const r = range();
+  if (r) S().edit('Legato', (d) => ops.toggleSlur(d, r));
+}
+
+export function setBeatText(field: 'chord' | 'lyric' | 'text', value: string, at?: Caret) {
+  const c = at ?? caret();
+  S().edit(field === 'chord' ? 'Accord' : field === 'lyric' ? 'Paroles' : 'Texte', (d) => ops.setBeatText(d, c, field, value));
+}
+
+/** Saisie de paroles : pose la syllabe puis passe à la note suivante. */
+export function setLyricAndAdvance(value: string) {
+  const { score } = S();
+  const c = caret();
+  setBeatText('lyric', value, c);
+  // prochain temps portant une note
+  let { bar, beat } = c;
+  for (let guard = 0; guard < 5000; guard++) {
+    beat++;
+    const bars = getBar(score, { ...c, bar });
+    if (!bars || beat >= bars.beats.length) {
+      bar++;
+      beat = 0;
+      if (bar >= score.measures.length) return;
+    }
+    const b = getBar(score, { ...c, bar })?.beats[beat];
+    if (b && !b.rest) {
+      selectCaret({ ...c, bar, beat });
+      return;
+    }
+  }
+}
+
+// ───────────────────────── Presse-papiers ─────────────────────────
+
+let clipboard: BeatM[] | null = null;
+
+export function copySelection(cut = false) {
+  const r = range();
+  if (!r) return;
+  clipboard = ops.copyRange(S().score, r);
+  if (cut) deleteSelection();
+  else S().notify(`${clipboard.length} temps copié(s)`);
+}
+
+export function pasteSelection() {
+  if (!clipboard?.length) return;
+  const c = caret();
+  const clip = clipboard;
+  let last: Caret = c;
+  S().edit('Coller', (d) => {
+    last = ops.pasteAt(d, c, clip);
+  }, () => ({ anchor: c, head: last }));
+}
+
+export function hasClipboard() {
+  return !!clipboard?.length;
+}
+
+// ───────────────────────── Mesures ─────────────────────────
+
+export function insertMeasure(where: 'before' | 'after' | 'end') {
+  const c = caret();
+  const { score } = S();
+  const at = where === 'before' ? c.bar : where === 'after' ? c.bar + 1 : score.measures.length;
+  S().edit('Insérer une mesure', (d) => ops.insertMeasures(d, at, 1));
+}
+
+export function deleteMeasures() {
+  const r = range();
+  if (!r) return;
+  const { score } = S();
+  if (r.to.bar - r.from.bar + 1 >= score.measures.length) {
+    S().notify('Une partition doit contenir au moins une mesure.', 'error');
+    return;
+  }
+  S().edit('Supprimer les mesures', (d) => ops.deleteMeasures(d, r.from.bar, r.to.bar), () => ({
+    anchor: { ...caret(), bar: Math.max(0, r.from.bar - (r.from.bar >= score.measures.length - (r.to.bar - r.from.bar + 1) ? 1 : 0)), beat: 0 },
+    head: { ...caret(), bar: Math.max(0, r.from.bar - (r.from.bar >= score.measures.length - (r.to.bar - r.from.bar + 1) ? 1 : 0)), beat: 0 },
+  }));
+}
+
+export function barRange(): { from: number; to: number } {
+  const r = range();
+  return r ? { from: r.from.bar, to: r.to.bar } : { from: 0, to: 0 };
+}
+
+// ───────────────────────── Lecture ─────────────────────────
+
+export function togglePlay() {
+  const st = S();
+  if (!host.playing) {
+    const sel = st.selection;
+    if (sel && !st.loop) {
+      const c = clampCaret(st.score, sel.head);
+      host.seekToBeat(c.track, c.staff, c.bar, c.beat);
+    }
+  }
+  host.playPause();
+}
+
+export function stopPlay() {
+  host.stop();
+}
+
+export function setLoopFromSelection() {
+  const st = S();
+  if (st.loop) {
+    st.set({ loop: null });
+    host.setLoop(null);
+    return;
+  }
+  const r = barRange();
+  st.set({ loop: r });
+  host.setLoop(r);
+  st.notify(`Boucle : mesures ${r.from + 1}–${r.to + 1}`);
+}
+
+// ───────────────────────── Fichiers ─────────────────────────
+
+export function confirmDiscard(): boolean {
+  return !S().dirty || window.confirm('Des modifications ne sont pas enregistrées. Continuer ?');
+}
+
+export function createScore(o: NewScoreOptions) {
+  if (!confirmDiscard()) return;
+  S().setScore(newScore(o), safeName(o.title ?? 'partition'));
+  S().set({ dialog: null });
+}
+
+export async function openFile(file: File): Promise<void> {
+  const name = file.name;
+  const ext = name.split('.').pop()?.toLowerCase() ?? '';
+  const base = name.replace(/\.[^.]+$/, '');
+  try {
+    let score: ScoreM;
+    let warnings: string[] = [];
+    if (ext === 'json') {
+      score = importJson(await file.text());
+    } else if (ext === 'mid' || ext === 'midi') {
+      score = parseMidi(await readFileBytes(file));
+      if (score.title === 'Import MIDI') score.title = base;
+    } else if (['xml', 'musicxml', 'mxl', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp7', 'gp8', 'tex', 'cap'].includes(ext)) {
+      const res = await importAlphaFile(await readFileBytes(file));
+      score = res.score;
+      warnings = res.warnings;
+      if (!score.title || score.title === 'Sans titre') score.title = base;
+    } else {
+      throw new Error(`Format « .${ext} » non pris en charge. Formats : MusicXML, MXL, MIDI, JSON, Guitar Pro.`);
+    }
+    S().setScore(score, safeName(base));
+    S().set({ dialog: null });
+    S().notify(warnings.length ? `Importé avec ajustements : ${warnings[0]}` : `« ${score.title} » ouvert`);
+  } catch (e: any) {
+    S().notify(e?.message ?? String(e), 'error');
+  }
+}
+
+export function pickFile(accept = '.json,.mid,.midi,.xml,.musicxml,.mxl,.gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.tex') {
+  if (!confirmDiscard()) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.onchange = () => {
+    const f = input.files?.[0];
+    if (f) void openFile(f);
+  };
+  input.click();
+}
+
+export function saveJson() {
+  const { score, fileName } = S();
+  downloadBlob(`${safeName(fileName || score.title)}.pstudio.json`, new Blob([exportJson(score)], { type: 'application/json' }));
+  S().set({ dirty: false });
+  S().notify('Partition enregistrée (JSON)');
+}
+
+export async function exportMusicXml(compressed: boolean) {
+  const { score, fileName } = S();
+  const n = safeName(fileName || score.title);
+  if (compressed) downloadBlob(`${n}.mxl`, await toMxl(score));
+  else downloadBlob(`${n}.musicxml`, new Blob([toMusicXml(score)], { type: 'application/vnd.recordare.musicxml+xml' }));
+}
+
+export function exportMidi() {
+  const { score, fileName } = S();
+  downloadBlob(`${safeName(fileName || score.title)}.mid`, new Blob([host.exportMidiBytes() as BlobPart], { type: 'audio/midi' }));
+}
+
+export function exportPdf() {
+  host.print();
+}
+
+export async function exportAudio(
+  format: 'wav' | 'mp3',
+  o: { range?: { from: number; to: number } | null; onProgress?: (p: number, phase: string) => void; signal?: { cancelled: boolean } },
+) {
+  if (!host.playerReady) throw new Error('Le moteur audio est encore en cours de chargement (SoundFont). Réessayez dans un instant.');
+  const { score, fileName } = S();
+  const n = safeName(fileName || score.title);
+  o.onProgress?.(0, 'Synthèse');
+  const { left, right, sampleRate } = await host.renderAudio({
+    range: o.range,
+    signal: o.signal,
+    onProgress: (p) => o.onProgress?.(p * (format === 'mp3' ? 0.7 : 1), 'Synthèse'),
+  });
+  if (o.signal?.cancelled) throw new Error('Export annulé');
+  if (format === 'wav') {
+    downloadBlob(`${n}.wav`, encodeWav(left, right, sampleRate));
+  } else {
+    // laisser respirer l'interface avant l'encodage MP3
+    await new Promise((r) => setTimeout(r, 30));
+    downloadBlob(`${n}.mp3`, encodeMp3(left, right, sampleRate, 192, (p) => o.onProgress?.(0.7 + p * 0.3, 'Encodage MP3')));
+  }
+  o.onProgress?.(1, 'Terminé');
+}
+
+export type { Selection };

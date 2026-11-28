@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body { margin: 0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors
+    bg-slate-200 text-slate-800 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700
+    disabled:opacity-40 disabled:pointer-events-none select-none; }
+  .btn-primary { @apply bg-brand-600 text-white hover:bg-brand-500 dark:bg-brand-600 dark:hover:bg-brand-500; }
+  .btn-on { @apply bg-brand-600 text-white hover:bg-brand-500 dark:bg-brand-600 dark:hover:bg-brand-500; }
+  .btn-icon { @apply h-8 w-8 p-0; }
+  .field { @apply w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900 outline-none focus:ring-2 focus:ring-brand-500; }
+  .label { @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400; }
+  .panel-title { @apply text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400; }
+}
+
+/* Curseur de lecture AlphaTab */
+.at-cursor-bar { background: rgba(99, 102, 241, 0.12); }
+.at-cursor-beat { background: rgba(99, 102, 241, 0.9); width: 3px; }
+.at-selection div { background: rgba(99, 102, 241, 0.18); }
+.at-highlight * { fill: #6366f1; stroke: #6366f1; }
+
+input[type='range'] { accent-color: #6366f1; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(148,163,184,.45); border-radius: 6px; }

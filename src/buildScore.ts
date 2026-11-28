@@ -1,0 +1,295 @@
+/**
+ * Convertit le modèle natif (JSON) en objet Score AlphaTab (portées, tablatures, percussions,
+ * accords, paroles…) prêt à être rendu et joué.
+ */
+import * as at from '@coderline/alphatab';
+import { getInstrument } from '../model/instruments';
+import { beatTicks } from '../model/timing';
+import type { BarlineStyle, BeatM, Clef, DynamicMark, ScoreM, TrackM } from '../model/types';
+
+const M = at.model;
+
+const CLEF: Record<Clef, at.model.Clef> = {
+  treble: M.Clef.G2,
+  bass: M.Clef.F4,
+  alto: M.Clef.C3,
+  tenor: M.Clef.C4,
+  neutral: M.Clef.Neutral,
+};
+
+const DYN: Record<DynamicMark, at.model.DynamicValue> = {
+  ppp: M.DynamicValue.PPP,
+  pp: M.DynamicValue.PP,
+  p: M.DynamicValue.P,
+  mp: M.DynamicValue.MP,
+  mf: M.DynamicValue.MF,
+  f: M.DynamicValue.F,
+  ff: M.DynamicValue.FF,
+  fff: M.DynamicValue.FFF,
+  sfz: M.DynamicValue.SFZ,
+};
+
+const BARLINE: Record<BarlineStyle, at.model.BarLineStyle> = {
+  auto: M.BarLineStyle.Automatic,
+  regular: M.BarLineStyle.Regular,
+  dashed: M.BarLineStyle.Dashed,
+  dotted: M.BarLineStyle.Dotted,
+  heavy: M.BarLineStyle.Heavy,
+  lightheavy: M.BarLineStyle.LightHeavy,
+  heavylight: M.BarLineStyle.HeavyLight,
+  lightlight: M.BarLineStyle.LightLight,
+  none: M.BarLineStyle.None,
+};
+
+function normalCount(n: number): number {
+  let p = 1;
+  while (p * 2 < n) p *= 2;
+  return p;
+}
+
+/** Attribue la corde/frette de chaque note d'un temps (cordes numérotées 1 = aiguë). */
+export function assignStrings(beat: BeatM, tuning: number[], capo: number): { midi: number; str: number; fret: number }[] {
+  const used = new Set<number>();
+  const result: { midi: number; str: number; fret: number }[] = [];
+  const notes = [...beat.notes].sort((a, b) => b.midi - a.midi);
+  const lowest = tuning[tuning.length - 1] + capo;
+  // d'abord les cordes imposées
+  for (const n of notes) {
+    if (n.str && n.str >= 1 && n.str <= tuning.length && !used.has(n.str)) {
+      const fret = n.midi - tuning[n.str - 1] - capo;
+      if (fret >= 0 && fret <= 30) {
+        used.add(n.str);
+        result.push({ midi: n.midi, str: n.str, fret });
+      }
+    }
+  }
+  for (const n of notes) {
+    if (result.some((r) => r.midi === n.midi)) continue;
+    let midi = n.midi;
+    while (midi < lowest) midi += 12;
+    let best: { str: number; fret: number; score: number } | undefined;
+    for (let i = 0; i < tuning.length; i++) {
+      const str = i + 1;
+      if (used.has(str)) continue;
+      const fret = midi - tuning[i] - capo;
+      if (fret < 0 || fret > 24) continue;
+      const score = fret <= 12 ? fret : fret + 20;
+      if (!best || score < best.score) best = { str, fret, score };
+    }
+    if (!best) {
+      best = { str: tuning.length, fret: Math.max(0, midi - lowest), score: 0 };
+    }
+    used.add(best.str);
+    result.push({ midi: n.midi, str: best.str, fret: best.fret });
+  }
+  return result;
+}
+
+export interface BuiltScore {
+  score: at.model.Score;
+  /** nombre de pistes (identique au modèle) */
+  trackCount: number;
+}
+
+function channelsFor(tracks: TrackM[]): Map<number, number> {
+  const map = new Map<number, number>();
+  let next = 0;
+  for (let i = 0; i < tracks.length; i++) {
+    if (tracks[i].kind === 'drums') {
+      map.set(i, 9);
+      continue;
+    }
+    if (next === 9) next++;
+    map.set(i, next % 16 === 9 ? (next + 1) % 16 : next % 16);
+    next++;
+  }
+  return map;
+}
+
+export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
+  const score = new M.Score();
+  score.title = m.title;
+  score.subTitle = m.subtitle;
+  score.music = m.composer;
+  score.words = m.lyricist;
+  score.copyright = m.copyright;
+
+  // ── Mesures maîtresses
+  m.measures.forEach((me, i) => {
+    const mb = new M.MasterBar();
+    mb.timeSignatureNumerator = me.num;
+    mb.timeSignatureDenominator = me.den;
+    mb.isRepeatStart = !!me.repeatStart;
+    mb.repeatCount = me.repeatEnd ? Math.max(2, me.repeatEnd) : 0;
+    if (me.endings?.length) {
+      let mask = 0;
+      for (const e of me.endings) if (e >= 1 && e <= 8) mask |= 1 << (e - 1);
+      mb.alternateEndings = mask;
+    }
+    if (me.section) {
+      const sec = new M.Section();
+      sec.marker = me.section;
+      sec.text = '';
+      mb.section = sec;
+    }
+    if (i === 0 || me.tempo) {
+      mb.tempoAutomations.push(M.Automation.buildTempoAutomation(false, 0, me.tempo ?? m.tempo, 2, true));
+    }
+    mb.isAnacrusis = !!me.pickup;
+    score.addMasterBar(mb);
+  });
+
+  const channels = channelsFor(m.tracks);
+
+  m.tracks.forEach((tm, ti) => {
+    const inst = getInstrument(tm.instrument);
+    const track = new M.Track();
+    track.name = tm.name;
+    track.shortName = tm.short || tm.name.slice(0, 4);
+    const pb = track.playbackInfo;
+    pb.program = tm.program;
+    pb.volume = 16;
+    pb.balance = Math.round(8 + tm.pan * 8);
+    pb.isMute = tm.mute;
+    pb.isSolo = tm.solo;
+    const ch = channels.get(ti) ?? 0;
+    pb.primaryChannel = ch;
+    pb.secondaryChannel = ch;
+    score.addTrack(track);
+
+    const isTab = tm.kind === 'tab' && !!tm.tuning;
+    tm.staves.forEach((sm) => {
+      const staff = new M.Staff();
+      staff.isPercussion = tm.kind === 'drums';
+      staff.showStandardNotation = true;
+      staff.showTablature = isTab && tm.showTab !== false;
+      if (isTab && tm.tuning) {
+        staff.stringTuning = new M.Tuning('', [...tm.tuning], false);
+        staff.capo = tm.capo ?? 0;
+        if (inst.octaveShift) staff.displayTranspositionPitch = inst.octaveShift;
+      }
+      track.addStaff(staff);
+
+      const streamBeats: { beat: at.model.Beat; model: BeatM }[] = [];
+      let carryDyn: DynamicMark = 'mf';
+      const chordsAdded = new Set<string>();
+
+      sm.bars.forEach((bm, bi) => {
+        const me = m.measures[bi];
+        const bar = new M.Bar();
+        bar.clef = CLEF[sm.clef];
+        bar.keySignature = me.key as at.model.KeySignature;
+        bar.keySignatureType = me.minor ? M.KeySignatureType.Minor : M.KeySignatureType.Major;
+        if (me.barline && me.barline !== 'auto') bar.barLineRight = BARLINE[me.barline];
+        staff.addBar(bar);
+        const voice = new M.Voice();
+        bar.addVoice(voice);
+
+        for (const bt of bm.beats) {
+          const beat = new M.Beat();
+          beat.duration = bt.dur as unknown as at.model.Duration;
+          beat.dots = bt.dots;
+          if (bt.tuplet && bt.tuplet > 1) {
+            beat.tupletNumerator = bt.tuplet;
+            beat.tupletDenominator = normalCount(bt.tuplet);
+          }
+          beat.isEmpty = false;
+          voice.addBeat(beat);
+
+          if (bt.dyn) {
+            carryDyn = bt.dyn;
+            beat.showDynamics = true;
+          }
+          beat.dynamics = DYN[carryDyn];
+
+          if (!bt.rest) {
+            if (isTab && tm.tuning) {
+              for (const a of assignStrings(bt, tm.tuning, tm.capo ?? 0)) {
+                const n = new M.Note();
+                n.string = tm.tuning.length - (a.str - 1);
+                n.fret = a.fret;
+                beat.addNote(n);
+              }
+              // l'ordre des notes suit assignStrings ; on applique les attributs sur la bonne note
+              beat.notes.forEach((n) => applyNoteFlags(n, bt));
+            } else {
+              for (const nm of bt.notes) {
+                const n = new M.Note();
+                if (tm.kind === 'drums') {
+                  n.percussionArticulation = nm.midi;
+                } else {
+                  n.octave = Math.floor(nm.midi / 12);
+                  n.tone = ((nm.midi % 12) + 12) % 12;
+                  if (nm.spell === 'sharp') n.accidentalMode = M.NoteAccidentalMode.ForceSharp;
+                  else if (nm.spell === 'flat') n.accidentalMode = M.NoteAccidentalMode.ForceFlat;
+                  else if (nm.spell === 'natural') n.accidentalMode = M.NoteAccidentalMode.ForceNatural;
+                }
+                beat.addNote(n);
+                applyNoteFlags(n, bt);
+              }
+            }
+            if (bt.fermata) {
+              const f = new M.Fermata();
+              f.type = M.FermataType.Medium;
+              beat.fermata = f;
+            }
+          }
+          if (bt.cresc === 'cresc') beat.crescendo = M.CrescendoType.Crescendo;
+          if (bt.cresc === 'decresc') beat.crescendo = M.CrescendoType.Decrescendo;
+          if (bt.lyric) beat.lyrics = [bt.lyric];
+          if (bt.text) beat.text = bt.text;
+          if (bt.chord) {
+            if (!chordsAdded.has(bt.chord)) {
+              const ch = new M.Chord();
+              ch.name = bt.chord;
+              ch.showName = true;
+              ch.showDiagram = false;
+              ch.showFingering = false;
+              staff.addChord(bt.chord, ch);
+              chordsAdded.add(bt.chord);
+            }
+            beat.chordId = bt.chord;
+          }
+          streamBeats.push({ beat, model: bt });
+        }
+      });
+
+      // Liaisons de prolongation et legato (nécessitent le flux continu de temps)
+      for (let i = 0; i < streamBeats.length; i++) {
+        const { beat, model } = streamBeats[i];
+        if (model.rest) continue;
+        const next = streamBeats[i + 1];
+        if (next && !next.model.rest) {
+          const tiedPitches = new Set(model.notes.filter((n) => n.tie).map((n) => n.midi));
+          if (tiedPitches.size) {
+            // associer chaque note liée à la note de même hauteur sonore du temps suivant
+            for (const dn of next.beat.notes) {
+              const real = isTab ? dn.realValue : dn.octave * 12 + dn.tone;
+              if (tiedPitches.has(real)) dn.isTieDestination = true;
+            }
+          }
+        }
+        if (model.slur) {
+          for (let k = 0; k < model.slur && i + k < streamBeats.length - 1; k++) streamBeats[i + k].beat.isLegatoOrigin = true;
+        }
+      }
+    });
+  });
+
+  score.finish(settings);
+  return { score, trackCount: m.tracks.length };
+}
+
+function applyNoteFlags(n: at.model.Note, bt: BeatM): void {
+  if (bt.staccato) n.isStaccato = true;
+  if (bt.accent) n.accentuated = M.AccentuationType.Normal;
+  if (bt.marcato) n.accentuated = M.AccentuationType.Heavy;
+  if (bt.tenuto) n.accentuated = M.AccentuationType.Tenuto;
+}
+
+/** Position (ticks) du début de chaque mesure dans la partition. */
+export function measureStartTicks(score: at.model.Score): number[] {
+  return score.masterBars.map((mb) => mb.start);
+}
+
+export { beatTicks };

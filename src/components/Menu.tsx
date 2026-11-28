@@ -6,6 +6,12 @@ export interface MenuItem { label: string; hint?: string; onClick: () => void; d
 export function Menu({ label, icon, items }: { label: string; icon?: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const toggle = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 246)), top: r.bottom + 4 });
+    setOpen(!open);
+  };
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -19,13 +25,13 @@ export function Menu({ label, icon, items }: { label: string; icon?: string; ite
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
         {icon && <Icon name={icon} />}
         <span className="hidden md:inline">{label}</span>
         <Icon name="chevron" size={14} />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full z-40 mt-1 min-w-[230px] rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div role="menu" style={{ left: pos.left, top: pos.top, maxHeight: `calc(100vh - ${pos.top + 8}px)` }} className="fixed z-[60] min-w-[230px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           {items.map((it, i) =>
             it.sep ? (
               <div key={i} className="my-1 h-px bg-slate-200 dark:bg-slate-700" />

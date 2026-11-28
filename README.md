@@ -1,1 +1,91 @@
-# partition-studio
+# Partition Studio
+
+Éditeur de partitions musicales en PWA, inspiré de Flat.io et MuseScore.
+React + TypeScript + Vite, Tailwind, [AlphaTab](https://alphatab.net) (gravure + synthé SoundFont), Web MIDI.
+
+## Démarrage
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm test             # tests unitaires (Vitest)
+npm run build        # typecheck + build de production dans dist/
+npm run preview      # sert dist/ sur http://localhost:4173 (PWA/hors-ligne testable ici)
+```
+
+Prérequis : Node 20+.
+
+## Déploiement
+
+### GitHub
+```bash
+git init && git add . && git commit -m "Partition Studio"
+git branch -M main
+git remote add origin https://github.com/<vous>/partition-studio.git
+git push -u origin main
+```
+
+### Vercel
+1. vercel.com → *Add New… → Project* → importer le dépôt GitHub.
+2. Framework : **Vite** (détecté). Build : `npm run build`, sortie : `dist`.
+3. *Deploy*. `vercel.json` gère la réécriture SPA, le non-cache de `sw.js` et le cache immuable des polices/SoundFont.
+
+Ou en ligne de commande : `npx vercel --prod`.
+
+L'app doit être servie en **HTTPS** (Vercel le fait) pour le service worker et Web MIDI.
+
+## Fonctionnalités
+
+- Multi-pistes / multi-instruments (~40 instruments : portées, tablature guitare/basse, percussions), clés, armures, métriques.
+- Saisie souris (note fantôme), durées, points, triolets/n-olets, altérations, silences, liaisons, legato.
+- Saisie au clavier MIDI (pas à pas, accords) et monitoring (Chrome/Edge/Opera uniquement).
+- Nuances, articulations, tempo, reprises, volta, barres de mesure, accords, paroles.
+- Lecture avec curseur synchronisé, boucle, métronome, décompte, vitesse, mixeur (volume/pan/solo/muet).
+- Import : MusicXML (.xml/.musicxml/.mxl), MIDI, Guitar Pro, JSON. Export : MusicXML, MXL, MIDI, JSON, PDF, WAV, MP3.
+- Transposition, annuler/rétablir illimité, sauvegarde automatique locale, thème sombre/clair, hors-ligne.
+
+## Raccourcis principaux
+
+| Touche | Action |
+|---|---|
+| A–G | note (hauteur la plus proche) |
+| 1–7 | durée (1 = 64ᵉ … 5 = noire, 6 = blanche, 7 = ronde) ; Ctrl+3…7 = n-olet |
+| `.` | pointer |
+| R / 0 | silence |
+| ↑ ↓ | hauteur ± demi-ton ; Ctrl+↑↓ octave |
+| ← → | déplacer le curseur ; Maj pour étendre la sélection |
+| T / S | liaison de prolongation / de phrasé |
+| N / V | mode saisie / sélection |
+| L / M | boucle sur la sélection / métronome |
+| Alt+↑↓ | changer de portée |
+| Espace | lecture / pause |
+| Ctrl+Z / Ctrl+Y | annuler / rétablir |
+| Ctrl+C / X / V | copier / couper / coller |
+| Suppr | effacer |
+| Alt+clic | positionner la lecture |
+
+La liste complète est dans *Aide → Raccourcis* de l'application.
+
+## Architecture
+
+```
+src/
+  model/    modèle JSON propre (ScoreM), temps (960 ticks/noire), hauteurs, opérations pures
+  engine/   buildScore (modèle → Score AlphaTab), host (rendu, lecture, export audio), geometry (hit-testing)
+  store/    zustand + Immer patches (undo/redo illimité), autosave
+  lib/      actions utilisateur, entrée MIDI, raccourcis
+  io/       MusicXML/MXL, MIDI, JSON, import AlphaTab, encodeurs WAV/MP3
+  components/  UI (barre d'outils, palette, transport, panneaux, dialogues)
+tests/      Vitest (construction, opérations, aller-retour import/export, MIDI)
+```
+
+Le modèle est la source de vérité ; AlphaTab ne sert qu'au rendu et à la lecture. Chaque modification produit un nouveau `Score` AlphaTab.
+
+## Limites connues
+
+- Une seule voix par portée.
+- Import MIDI quantifié à la double croche, sans détection de triolets.
+- ≈15 canaux mélodiques distincts en lecture (limite MIDI).
+- Pas de transposition écrite pour instruments transpositeurs.
+- Web MIDI : Chromium uniquement (Chrome, Edge, Opera) ; Firefox/Safari ne le supportent pas.
+- **Licence AlphaTab** : la mention « ♪ alphaTab.net » affichée par le moteur ne doit pas être retirée.

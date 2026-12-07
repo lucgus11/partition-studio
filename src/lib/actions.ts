@@ -4,7 +4,7 @@ import * as ops from '../model/ops';
 import { keyAlters, LETTER_PC } from '../model/pitch';
 import { beatStarts, getBar } from '../model/ops';
 import { newScore, type NewScoreOptions } from '../model/factory';
-import type { BeatM, Caret, Clef, Dur, DynamicMark, ScoreM, Selection, Spell } from '../model/types';
+import type { BeatM, Caret, Clef, Dur, DynamicMark, Ornament, Ottava, ScoreM, Selection, Spell } from '../model/types';
 import { encodeMp3, encodeWav } from '../io/audio';
 import { downloadBlob, readFileBytes, safeName } from '../io/download';
 import { importAlphaFile } from '../io/importAlpha';
@@ -151,7 +151,7 @@ function referencePitch(): number {
   const c = caret();
   const tm = score.tracks[c.track];
   const clef: Clef = tm.staves[c.staff]?.clef ?? 'treble';
-  const def = clef === 'bass' ? 48 : clef === 'alto' ? 60 : 67;
+  const def = clef === 'bass' ? 48 : clef === 'alto' ? 60 : clef === 'treble8vb' ? 55 : clef === 'treble8va' ? 79 : 67;
   // dernière note à gauche du curseur
   for (let bi = c.bar; bi >= Math.max(0, c.bar - 3); bi--) {
     const beats = getBar(score, { ...c, bar: bi })?.beats ?? [];
@@ -282,6 +282,16 @@ export function setDynamic(dyn: DynamicMark) {
 export function toggleArticulation(flag: 'staccato' | 'accent' | 'marcato' | 'tenuto' | 'fermata') {
   const r = range();
   if (r) S().edit('Articulation', (d) => ops.toggleFlag(d, r, flag));
+}
+
+export function setOttava(o: Ottava | undefined) {
+  const r = range();
+  if (r) S().edit('Ligne d\'octave', (d) => ops.setOttava(d, r, o));
+}
+
+export function setOrnament(o: Ornament) {
+  const r = range();
+  if (r) S().edit('Ornement', (d) => ops.setOrnament(d, r, o));
 }
 
 export function setCresc(kind: 'cresc' | 'decresc') {

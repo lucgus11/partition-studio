@@ -175,6 +175,17 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
             if (b.crescendo === M.CrescendoType.Crescendo) nb.cresc = 'cresc';
             if (b.crescendo === M.CrescendoType.Decrescendo) nb.cresc = 'decresc';
             if (b.fermata) nb.fermata = true;
+            if (b.ottava === M.Ottavia._8va) nb.ottava = '8va';
+            else if (b.ottava === M.Ottavia._8vb) nb.ottava = '8vb';
+            else if (b.ottava === M.Ottavia._15ma) nb.ottava = '15ma';
+            else if (b.ottava === M.Ottavia._15mb) nb.ottava = '15mb';
+            for (const sn of b.notes) {
+              if (sn.isTrill) nb.orn = 'trill';
+              else if (sn.ornament === M.NoteOrnament.UpperMordent) nb.orn = 'mordent';
+              else if (sn.ornament === M.NoteOrnament.LowerMordent) nb.orn = 'lmordent';
+              else if (sn.ornament === M.NoteOrnament.Turn) nb.orn = 'turn';
+              else if (sn.ornament === M.NoteOrnament.InvertedTurn) nb.orn = 'iturn';
+            }
             if (b.lyrics?.length && b.lyrics[0]) nb.lyric = b.lyrics.join(' ').trim();
             if (b.text) nb.text = b.text;
             if (b.chordId && chords?.has(b.chordId)) nb.chord = chords.get(b.chordId)!.name;
@@ -209,7 +220,9 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
         bars.push(barM);
       });
       const clefSrc = tabStaff ? st.staves[0] : s;
-      const clef = clefSrc.bars[0] ? CLEF_BACK[clefSrc.bars[0].clef] ?? 'treble' : 'treble';
+      let clef = clefSrc.bars[0] ? CLEF_BACK[clefSrc.bars[0].clef] ?? 'treble' : 'treble';
+      if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8vb) clef = 'treble8vb';
+      if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8va) clef = 'treble8va';
       staves.push({ clef: isPerc ? 'neutral' : clef, bars });
     });
 

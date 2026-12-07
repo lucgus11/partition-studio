@@ -20,6 +20,8 @@ function normalCount(n: number): number {
 
 const CLEF_XML: Record<Clef, string> = {
   treble: '<sign>G</sign><line>2</line>',
+  treble8vb: '<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change>',
+  treble8va: '<sign>G</sign><line>2</line><clef-octave-change>1</clef-octave-change>',
   bass: '<sign>F</sign><line>4</line>',
   alto: '<sign>C</sign><line>3</line>',
   tenor: '<sign>C</sign><line>4</line>',
@@ -115,6 +117,8 @@ function noteXml(b: BeatM, ctx: StaffCtx, key: number, barLen: number, tupletInf
       if (ctx.slurStarts.has(b.id)) x += '<slur type="start" number="1"/>';
       if (ctx.slurStops.has(b.id)) x += '<slur type="stop" number="1"/>';
       if (b.fermata) x += '<fermata type="upright"/>';
+      const orn: Record<string, string> = { trill: '<trill-mark/>', mordent: '<inverted-mordent/>', lmordent: '<mordent/>', turn: '<turn/>', iturn: '<inverted-turn/>' };
+      if (b.orn) x += `<ornaments>${orn[b.orn]}</ornaments>`;
       const art: string[] = [];
       if (b.staccato) art.push('<staccato/>');
       if (b.accent) art.push('<accent/>');

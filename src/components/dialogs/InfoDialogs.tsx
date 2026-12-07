@@ -5,14 +5,14 @@ import { Dialog } from '../Dialog';
 export function ScoreInfoDialog({ onClose }: { onClose: () => void }) {
   const score = useStore((s) => s.score);
   const edit = useStore((s) => s.edit);
-  const [v, setV] = useState({ title: score.title, subtitle: score.subtitle, composer: score.composer, lyricist: score.lyricist, copyright: score.copyright });
+  const [v, setV] = useState({ title: score.title, subtitle: score.subtitle, composer: score.composer, lyricist: score.lyricist, arranger: score.arranger ?? '', copyright: score.copyright });
   const f = (k: keyof typeof v, label: string) => (
     <label key={k}><span className="label">{label}</span><input className="field" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>
   );
   return (
     <Dialog title="Informations de la partition" onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); edit('Informations', (d) => { Object.assign(d, v); }); useStore.getState().set({ fileName: v.title || 'partition' }); onClose(); }}>
-        {f('title', 'Titre')}{f('subtitle', 'Sous-titre')}{f('composer', 'Compositeur')}{f('lyricist', 'Parolier')}{f('copyright', 'Copyright')}
+        {f('title', 'Titre')}{f('subtitle', 'Sous-titre')}{f('composer', 'Compositeur')}{f('lyricist', 'Parolier')}{f('arranger', 'Arrangeur')}{f('copyright', 'Copyright')}
         <div className="flex justify-end gap-2"><button type="button" className="btn" onClick={onClose}>Annuler</button><button className="btn btn-primary" type="submit">Enregistrer</button></div>
       </form>
     </Dialog>

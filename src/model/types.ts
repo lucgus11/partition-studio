@@ -61,6 +61,8 @@ export interface TrackM {
   staves: StaffM[];
   /** Accordage des cordes de la plus aiguë à la plus grave (notes MIDI). */
   tuning?: number[];
+  /** Tongue drum : notes MIDI des lames, de la plus grave (n° 1) à la plus aiguë. */
+  lames?: number[];
   capo?: number;
   showTab?: boolean;
   /** 0 → 1.5 (1 = 100 %). */
@@ -97,6 +99,8 @@ export interface ScoreM {
   subtitle: string;
   composer: string;
   lyricist: string;
+  /** Arrangeur (affiché dans les crédits). */
+  arranger?: string;
   copyright: string;
   tempo: number;
   measures: MeasureM[];

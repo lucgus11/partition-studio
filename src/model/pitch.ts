@@ -99,6 +99,23 @@ export function midiName(midi: number, flats = false): string {
   return `${(flats ? NOTE_NAMES_FLAT : NOTE_NAMES_SHARP)[pc]}${Math.floor(midi / 12) - 1}`;
 }
 
+/** Lit une liste de notes (« Do4 Ré4 Mi4 », « C4, D4, F#4 », « Sib3 »…) → notes MIDI triées. null si invalide. */
+export function parseNoteList(text: string): number[] | null {
+  const FR: Record<string, string> = { do: 'C', ré: 'D', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
+  const out: number[] = [];
+  for (const tok of text.split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(do|ré|re|mi|fa|sol|la|si|[a-g])([#♯b♭]?)(-?\d)$/i.exec(tok);
+    if (!m) return null;
+    const lt = m[1].toLowerCase();
+    const letter = (FR[lt] ?? lt.toUpperCase()) as string;
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter]!;
+    const alt = m[2] === '#' || m[2] === '♯' ? 1 : m[2] ? -1 : 0;
+    out.push((Number(m[3]) + 1) * 12 + base + alt);
+  }
+  if (!out.length || out.some((x) => x < 21 || x > 108)) return null;
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+
 export { LETTERS, LETTER_PC };
 
 /** Tonalités affichables. */

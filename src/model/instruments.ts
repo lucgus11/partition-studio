@@ -9,6 +9,8 @@ export interface InstrumentDef {
   /** Clés des portées (piano = 2 portées). */
   clefs: Clef[];
   tuning?: number[];
+  /** Tongue drum : notes MIDI des lames (numérotées du grave à l'aigu). */
+  lames?: number[];
   /** Les instruments à cordes pincées s'écrivent une octave au-dessus du son. */
   octaveShift?: number;
   short?: string;
@@ -28,6 +30,7 @@ export const INSTRUMENTS: InstrumentDef[] = [
   { id: 'glockenspiel', name: 'Glockenspiel', group: 'Percussions mélodiques', program: 9, kind: 'staff', clefs: [T], short: 'Glk' },
   { id: 'vibraphone', name: 'Vibraphone', group: 'Percussions mélodiques', program: 11, kind: 'staff', clefs: [T], short: 'Vib' },
   { id: 'marimba', name: 'Marimba', group: 'Percussions mélodiques', program: 12, kind: 'staff', clefs: [T], short: 'Mar' },
+  { id: 'tongue-drum', name: 'Tongue drum', group: 'Percussions mélodiques', program: 114, kind: 'staff', clefs: [T], lames: [60, 62, 64, 67, 69, 72, 74, 76], short: 'TD' },
   { id: 'xylophone', name: 'Xylophone', group: 'Percussions mélodiques', program: 13, kind: 'staff', clefs: [T], short: 'Xyl' },
   { id: 'guitar-nylon', name: 'Guitare classique (nylon)', group: 'Guitares & basses', program: 24, kind: 'tab', clefs: [T], tuning: GUITAR, octaveShift: -12, short: 'Gtr' },
   { id: 'guitar-steel', name: 'Guitare acoustique (acier)', group: 'Guitares & basses', program: 25, kind: 'tab', clefs: [T], tuning: GUITAR, octaveShift: -12, short: 'Gtr' },

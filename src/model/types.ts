@@ -1,7 +1,10 @@
 /** Modèle de données natif (sérialisable en JSON). Indépendant du moteur de rendu. */
 
 export type Dur = 1 | 2 | 4 | 8 | 16 | 32 | 64;
-export type Clef = 'treble' | 'bass' | 'alto' | 'tenor' | 'neutral';
+export type Clef = 'treble' | 'treble8vb' | 'treble8va' | 'bass' | 'alto' | 'tenor' | 'neutral';
+/** Ligne d'octave (8va, 8vb, 15ma, 15mb) au-dessus / en dessous de la portée. */
+export type Ottava = '8va' | '8vb' | '15ma' | '15mb';
+export type Ornament = 'trill' | 'mordent' | 'lmordent' | 'turn' | 'iturn';
 export type DynamicMark = 'ppp' | 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fff' | 'sfz';
 export type Spell = 'flat' | 'natural' | 'sharp';
 export type TrackKind = 'staff' | 'tab' | 'drums';
@@ -32,6 +35,9 @@ export interface BeatM {
   marcato?: boolean;
   tenuto?: boolean;
   fermata?: boolean;
+  /** Le temps est écrit sous une ligne d'octave (les hauteurs MIDI restent les hauteurs sonores). */
+  ottava?: Ottava;
+  orn?: Ornament;
   cresc?: 'cresc' | 'decresc';
   /** Legato : liaison de phrasé jusqu'au Nième temps suivant portant des notes. */
   slur?: number;

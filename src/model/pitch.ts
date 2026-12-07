@@ -36,6 +36,8 @@ export function stepLetter(step: number): number {
 export function topLineStep(clef: Clef): number {
   switch (clef) {
     case 'treble': return stepIndex(3, 5); // Fa5
+    case 'treble8vb': return stepIndex(3, 4); // écrit Fa5, sonne Fa4
+    case 'treble8va': return stepIndex(3, 6);
     case 'bass': return stepIndex(5, 3); // La3
     case 'alto': return stepIndex(4, 4); // Sol4
     case 'tenor': return stepIndex(2, 4); // Mi4
@@ -47,6 +49,14 @@ export function topLineStep(clef: Clef): number {
  * Hauteur MIDI + épellation pour un clic sur le degré `step`.
  * `acc` = altération choisie dans la palette (undefined = suit la tonalité).
  */
+/** Note supérieure voisine dans la gamme de la tonalité (pour les trilles), en demi-tons. */
+export function upperNeighbour(midi: number, key: number): number {
+  const tonic = (((key * 7) % 12) + 12) % 12;
+  const scale = new Set([0, 2, 4, 5, 7, 9, 11].map((i) => (tonic + i) % 12));
+  for (let d = 1; d <= 2; d++) if (scale.has((midi + d) % 12)) return midi + d;
+  return midi + 2;
+}
+
 export function pitchFromStep(step: number, key: number, acc?: Spell): { midi: number; spell?: Spell } {
   const natural = stepToNaturalMidi(step);
   if (acc === 'sharp') return { midi: natural + 1, spell: 'sharp' };

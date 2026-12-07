@@ -6,7 +6,7 @@ import { getInstrument } from './instruments';
 import { emptyBar, makeMeasure, makeRest, makeTrack } from './factory';
 import { transposeKey } from './pitch';
 import { beatTicks, decompose, durTicks, largestFit, measureTicks, uid } from './timing';
-import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NoteM, ScoreM, Spell, StaffM, TrackM } from './types';
+import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NoteM, Ornament, Ottava, ScoreM, Spell, StaffM, TrackM } from './types';
 
 // ───────────────────────── Utilitaires de lecture ─────────────────────────
 
@@ -332,6 +332,31 @@ export function toggleFlag(s: ScoreM, r: Range, flag: 'staccato' | 'accent' | 'm
     if (b.rest) return;
     if (allSet) delete b[flag];
     else b[flag] = true;
+  });
+}
+
+/** Applique (ou retire, si tout est déjà dans cet état) une ligne d'octave sur la sélection. */
+export function setOttava(s: ScoreM, r: Range, o: Ottava | undefined): void {
+  let all = !!o;
+  forEachBeat(s, r, (b) => {
+    if (b.ottava !== o) all = false;
+  });
+  forEachBeat(s, r, (b) => {
+    if (o && !all) b.ottava = o;
+    else delete b.ottava;
+  });
+}
+
+/** Applique (ou retire) un ornement sur les temps non vides de la sélection. */
+export function setOrnament(s: ScoreM, r: Range, o: Ornament): void {
+  let all = true;
+  forEachBeat(s, r, (b) => {
+    if (!b.rest && b.orn !== o) all = false;
+  });
+  forEachBeat(s, r, (b) => {
+    if (b.rest) return;
+    if (all) delete b.orn;
+    else b.orn = o;
   });
 }
 

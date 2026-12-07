@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { INSTRUMENTS, TRACK_COLORS, getInstrument } from '../../model/instruments';
 import * as ops from '../../model/ops';
+import { midiName, parseNoteList } from '../../model/pitch';
 import type { Clef } from '../../model/types';
 import { selectCaret } from '../../lib/actions';
 import { useStore } from '../../store/useStore';
@@ -98,6 +100,9 @@ export function TracksPanel() {
                   )}
                 </div>
               )}
+              {t.lames && (
+                <LamesEditor key={t.lames.join()} lames={t.lames} onChange={(v) => edit('Accordage des lames', (d) => ops.patchTrack(d, i, { lames: v }))} />
+              )}
               <div className="mt-1 text-[11px] text-slate-500">{getInstrument(t.instrument).group} · programme GM {t.program}</div>
             </li>
           );
@@ -124,5 +129,28 @@ export function TracksPanel() {
         </select>
       </div>
     </div>
+  );
+}
+
+function LamesEditor({ lames, onChange }: { lames: number[]; onChange: (v: number[]) => void }) {
+  const [text, setText] = useState(lames.map((m) => midiName(m)).join(' '));
+  const parsed = parseNoteList(text);
+  const commit = () => {
+    if (parsed && parsed.join() !== lames.join()) onChange(parsed);
+  };
+  return (
+    <label className="mt-2 block text-xs text-slate-500">
+      Lames (n° 1 = la plus grave) : {parsed ? parsed.length : '?'} notes
+      <input
+        className={`field mt-1 py-1 font-mono ${parsed ? '' : 'border-red-500'}`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        placeholder="C4 D4 E4 G4 A4 C5 D5 E5"
+        aria-label="Notes des lames"
+      />
+      <span className="mt-0.5 block text-[11px]">Ex. : C4 D4 E4 G4 A4 — ou Ré3 Fa3 Sol3 La3 — # et b acceptés. Les notes jouées hors accordage s'affichent « ? ».</span>
+    </label>
   );
 }

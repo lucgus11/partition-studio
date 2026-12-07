@@ -20,6 +20,7 @@ export function sanitizeScore(raw: any): ScoreM {
   s.subtitle = String(s.subtitle ?? '');
   s.composer = String(s.composer ?? '');
   s.lyricist = String(s.lyricist ?? '');
+  s.arranger = String(s.arranger ?? '');
   s.copyright = String(s.copyright ?? '');
   s.tempo = Number(s.tempo) > 0 ? Number(s.tempo) : 100;
   if (!s.measures.length) s.measures.push(makeMeasure());

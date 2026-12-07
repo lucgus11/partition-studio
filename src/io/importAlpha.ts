@@ -247,6 +247,7 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
     subtitle: src.subTitle || '',
     composer: src.music || src.artist || '',
     lyricist: src.words || '',
+    arranger: src.tab || '',
     copyright: src.copyright || '',
     tempo: Math.round(src.tempo) || 100,
     measures,

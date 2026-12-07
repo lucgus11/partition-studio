@@ -238,6 +238,7 @@ export function toMusicXml(score: ScoreM): string {
   x.push(`<work><work-title>${esc(score.title)}</work-title></work>`);
   x.push('<identification>');
   if (score.composer) x.push(`<creator type="composer">${esc(score.composer)}</creator>`);
+  if (score.arranger) x.push(`<creator type="arranger">${esc(score.arranger)}</creator>`);
   if (score.lyricist) x.push(`<creator type="lyricist">${esc(score.lyricist)}</creator>`);
   if (score.copyright) x.push(`<rights>${esc(score.copyright)}</rights>`);
   x.push('<encoding><software>Partition Studio</software></encoding></identification>');

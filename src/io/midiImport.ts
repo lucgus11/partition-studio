@@ -215,6 +215,7 @@ export function parseMidi(data: Uint8Array, opts: MidiImportOptions = {}): Score
     subtitle: '',
     composer: '',
     lyricist: '',
+    arranger: '',
     copyright: '',
     tempo: tempos[0]?.bpm ?? 120,
     measures,

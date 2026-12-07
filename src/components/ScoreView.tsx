@@ -27,6 +27,10 @@ function pitchFor(hit: Hit): { midi: number; spell?: 'sharp' | 'flat' | 'natural
   const key = st.score.measures[hit.bar].key;
   const step = topLineStep(staff.clef) - hit.half;
   const p = pitchFromStep(step, key, st.input.acc);
+  // sous une ligne d'octave, la hauteur sonore est décalée par rapport à la position écrite
+  const ot = staff.bars[hit.bar]?.beats[hit.beat]?.ottava;
+  const shift = ot === '8va' ? 12 : ot === '8vb' ? -12 : ot === '15ma' ? 24 : ot === '15mb' ? -24 : 0;
+  p.midi += shift;
   return { midi: p.midi, spell: p.spell, label: noteName({ midi: p.midi, spell: p.spell }, key), valid: p.midi >= 21 && p.midi <= 108 };
 }
 

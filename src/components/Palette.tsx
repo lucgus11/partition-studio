@@ -90,6 +90,19 @@ export function Palette() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 16a8 8 0 0 1 16 0" /><circle cx="12" cy="15" r="1.3" fill="currentColor" /></svg>
         </B>
       </Group>
+      <Group title="Octave">
+        <B title="8va — une octave plus haut (sous la ligne, notes écrites plus bas)" onClick={() => A.setOttava('8va')} className="text-xs font-bold">8va</B>
+        <B title="8vb — une octave plus bas" onClick={() => A.setOttava('8vb')} className="text-xs font-bold">8vb</B>
+        <B title="15ma — deux octaves plus haut" onClick={() => A.setOttava('15ma')} className="text-xs font-bold">15ma</B>
+        <B title="15mb — deux octaves plus bas" onClick={() => A.setOttava('15mb')} className="text-xs font-bold">15mb</B>
+      </Group>
+      <Group title="Ornements">
+        <B title="Trille" onClick={() => A.setOrnament('trill')} className="font-serif text-base font-bold italic">tr</B>
+        <B title="Mordant supérieur" onClick={() => A.setOrnament('mordent')} className="text-base">𝆘</B>
+        <B title="Mordant inférieur" onClick={() => A.setOrnament('lmordent')} className="text-base">𝆙</B>
+        <B title="Gruppetto" onClick={() => A.setOrnament('turn')} className="text-base">∾</B>
+        <B title="Gruppetto renversé" onClick={() => A.setOrnament('iturn')} className="text-base">∽</B>
+      </Group>
       {isDrums && (
         <Group title="Batterie (clic = ajoute au curseur)">
           {DRUM_PIECES.map((d) => (

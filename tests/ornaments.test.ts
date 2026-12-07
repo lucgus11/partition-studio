@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import * as at from '@coderline/alphatab';
+import { buildAlphaScore } from '../src/engine/buildScore';
+import { newScore } from '../src/model/factory';
+import { toMusicXml } from '../src/io/musicxml';
+import { upperNeighbour } from '../src/model/pitch';
+import { setOrnament, setOttava, getBar } from '../src/model/ops';
+
+describe('ottava, ornements, clé de sol 8', () => {
+  const mk = () => {
+    const s = newScore({ title: 't', instruments: ['piano'], measures: 1 });
+    const bar = s.tracks[0].staves[0].bars[0];
+    bar.beats = [{ ...bar.beats[0], id: 'a', dur: 4, rest: false, notes: [{ midi: 64 }] }, { ...bar.beats[0], id: 'b', dur: 4, rest: true, notes: [] }];
+    s.tracks[0].staves[0].clef = 'treble8vb';
+    return s;
+  };
+  it('voisine supérieure dans la gamme', () => {
+    expect(upperNeighbour(64, 0)).toBe(65); // Mi → Fa
+    expect(upperNeighbour(60, 0)).toBe(62);
+  });
+  it('construit et exporte', () => {
+    const s = mk();
+    const r = { track: 0, staff: 0, from: { track: 0, staff: 0, bar: 0, beat: 0 }, to: { track: 0, staff: 0, bar: 0, beat: 0 } } as any;
+    setOttava(s, r, '8va');
+    setOrnament(s, r, 'trill');
+    expect(getBar(s, { track: 0, staff: 0, bar: 0 })!.beats[0].ottava).toBe('8va');
+    const { score } = buildAlphaScore(s, new at.Settings());
+    const st = score.tracks[0].staves[0];
+    const beat = st.bars[0].voices[0].beats[0];
+    expect(beat.ottava).toBe(at.model.Ottavia._8va);
+    expect(beat.notes[0].trillValue).toBe(65);
+    expect(st.bars[0].clefOttava).toBe(at.model.Ottavia._8vb);
+    const xml = toMusicXml(s);
+    expect(xml).toContain('<trill-mark/>');
+    expect(xml).toContain('<clef-octave-change>-1</clef-octave-change>');
+  });
+});

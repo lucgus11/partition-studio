@@ -490,7 +490,7 @@ export function exportMidi() {
 }
 
 export function exportPdf() {
-  host.print();
+  host.print(S().printScale);
 }
 
 export async function exportAudio(

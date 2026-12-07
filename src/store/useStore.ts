@@ -40,6 +40,8 @@ interface StoreState {
   dirty: boolean;
   theme: ThemeMode;
   zoom: number;
+  /** Échelle de la partition à l'impression / export PDF (plus petit = plus dense). */
+  printScale: number;
   layout: 'page' | 'horizontal';
   panel: SidePanel;
   loop: { from: number; to: number } | null;
@@ -88,6 +90,16 @@ function initialTheme(): ThemeMode {
   return matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+function initialPrintScale(): number {
+  try {
+    const v = Number(localStorage.getItem('ps-print-scale'));
+    if (v >= 0.4 && v <= 1.2) return v;
+  } catch {
+    /* ignore */
+  }
+  return 0.75;
+}
+
 let toastId = 0;
 
 export const useStore = create<StoreState>((set, get) => ({
@@ -102,6 +114,7 @@ export const useStore = create<StoreState>((set, get) => ({
   dirty: false,
   theme: initialTheme(),
   zoom: 1.25,
+  printScale: initialPrintScale(),
   layout: 'page',
   panel: typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches ? null : 'tracks',
   loop: null,
@@ -235,6 +248,16 @@ useStore.subscribe((st, prev) => {
       /* quota dépassé : on ignore */
     }
   }, 600);
+});
+
+useStore.subscribe((st, prev) => {
+  if (st.printScale !== prev.printScale) {
+    try {
+      localStorage.setItem('ps-print-scale', String(st.printScale));
+    } catch {
+      /* ignore */
+    }
+  }
 });
 
 useStore.subscribe((st, prev) => {

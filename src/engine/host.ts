@@ -373,9 +373,9 @@ class Host {
   }
 
   /** Ouvre la fenêtre d'impression du navigateur (mise en page A4, enregistrer en PDF). */
-  print() {
+  print(scale = 0.75) {
     this.api?.print(undefined, {
-      display: { layoutMode: at.LayoutMode.Page, resources: resources(false) },
+      display: { layoutMode: at.LayoutMode.Page, scale, resources: resources(false) },
     });
   }
 

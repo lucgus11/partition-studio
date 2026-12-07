@@ -113,6 +113,18 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
   score.music = m.composer;
   score.words = m.lyricist;
   score.copyright = m.copyright;
+  score.tab = m.arranger ?? '';
+  // Crédits en français (les modèles par défaut d'AlphaTab sont en anglais)
+  const hf = (tpl: string, visible: boolean | undefined, align: at.platform.TextAlign) => {
+    const h = new M.HeaderFooterStyle(tpl, visible, align);
+    return h;
+  };
+  score.style = new M.ScoreStyle();
+  score.style.headerAndFooter.set(M.ScoreSubElement.Music, hf('%MUSIC%', undefined, at.platform.TextAlign.Right));
+  score.style.headerAndFooter.set(M.ScoreSubElement.Words, hf('Paroles : %WORDS%', undefined, at.platform.TextAlign.Left));
+  score.style.headerAndFooter.set(M.ScoreSubElement.WordsAndMusic, hf('%MUSIC%', undefined, at.platform.TextAlign.Right));
+  score.style.headerAndFooter.set(M.ScoreSubElement.Transcriber, hf('Arr. %TABBER%', !!m.arranger, at.platform.TextAlign.Right));
+  score.style.headerAndFooter.set(M.ScoreSubElement.CopyrightSecondLine, hf('', false, at.platform.TextAlign.Center));
 
   // ── Mesures maîtresses
   m.measures.forEach((me, i) => {
@@ -238,6 +250,14 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
           if (bt.cresc === 'decresc') beat.crescendo = M.CrescendoType.Decrescendo;
           if (bt.lyric) beat.lyrics = [bt.lyric];
           if (bt.text) beat.text = bt.text;
+          else if (tm.lames?.length && !bt.rest) {
+            // Tongue drum : numéro de lame au-dessus de chaque temps ('?' = note hors accordage)
+            const nums = bt.notes
+              .map((n) => tm.lames!.indexOf(n.midi) + 1)
+              .sort((a, b) => a - b)
+              .map((k) => (k > 0 ? String(k) : '?'));
+            if (nums.length) beat.text = nums.join(' ');
+          }
           if (bt.chord) {
             if (!chordsAdded.has(bt.chord)) {
               const ch = new M.Chord();

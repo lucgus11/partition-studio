@@ -4,6 +4,7 @@
  */
 import * as at from '@coderline/alphatab';
 import { getInstrument } from '../model/instruments';
+import { upperNeighbour } from '../model/pitch';
 import { beatTicks } from '../model/timing';
 import type { BarlineStyle, BeatM, Clef, DynamicMark, ScoreM, TrackM } from '../model/types';
 
@@ -11,6 +12,8 @@ const M = at.model;
 
 const CLEF: Record<Clef, at.model.Clef> = {
   treble: M.Clef.G2,
+  treble8vb: M.Clef.G2,
+  treble8va: M.Clef.G2,
   bass: M.Clef.F4,
   alto: M.Clef.C3,
   tenor: M.Clef.C4,
@@ -190,6 +193,8 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
         const me = m.measures[bi];
         const bar = new M.Bar();
         bar.clef = CLEF[sm.clef];
+        if (sm.clef === 'treble8vb') bar.clefOttava = M.Ottavia._8vb;
+        if (sm.clef === 'treble8va') bar.clefOttava = M.Ottavia._8va;
         bar.keySignature = me.key as at.model.KeySignature;
         bar.keySignatureType = me.minor ? M.KeySignatureType.Minor : M.KeySignatureType.Major;
         if (me.barline && me.barline !== 'auto') bar.barLineRight = BARLINE[me.barline];
@@ -223,7 +228,7 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
                 beat.addNote(n);
               }
               // l'ordre des notes suit assignStrings ; on applique les attributs sur la bonne note
-              beat.notes.forEach((n) => applyNoteFlags(n, bt));
+              beat.notes.forEach((n) => applyNoteFlags(n, bt, me.key, true));
             } else {
               for (const nm of bt.notes) {
                 const n = new M.Note();
@@ -237,7 +242,7 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
                   else if (nm.spell === 'natural') n.accidentalMode = M.NoteAccidentalMode.ForceNatural;
                 }
                 beat.addNote(n);
-                applyNoteFlags(n, bt);
+                applyNoteFlags(n, bt, me.key, false);
               }
             }
             if (bt.fermata) {
@@ -246,6 +251,7 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
               beat.fermata = f;
             }
           }
+          if (bt.ottava) beat.ottava = OTTAVIA[bt.ottava];
           if (bt.cresc === 'cresc') beat.crescendo = M.CrescendoType.Crescendo;
           if (bt.cresc === 'decresc') beat.crescendo = M.CrescendoType.Decrescendo;
           if (bt.lyric) beat.lyrics = [bt.lyric];
@@ -300,7 +306,22 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
   return { score, trackCount: m.tracks.length };
 }
 
-function applyNoteFlags(n: at.model.Note, bt: BeatM): void {
+const OTTAVIA: Record<string, at.model.Ottavia> = {
+  '8va': M.Ottavia._8va,
+  '8vb': M.Ottavia._8vb,
+  '15ma': M.Ottavia._15ma,
+  '15mb': M.Ottavia._15mb,
+};
+
+function applyNoteFlags(n: at.model.Note, bt: BeatM, key: number, isTab: boolean): void {
+  if (bt.orn === 'trill' && !isTab) {
+    n.trillValue = upperNeighbour(n.octave * 12 + n.tone, key);
+    n.trillSpeed = M.Duration.ThirtySecond;
+  }
+  if (bt.orn === 'mordent') n.ornament = M.NoteOrnament.UpperMordent;
+  if (bt.orn === 'lmordent') n.ornament = M.NoteOrnament.LowerMordent;
+  if (bt.orn === 'turn') n.ornament = M.NoteOrnament.Turn;
+  if (bt.orn === 'iturn') n.ornament = M.NoteOrnament.InvertedTurn;
   if (bt.staccato) n.isStaccato = true;
   if (bt.accent) n.accentuated = M.AccentuationType.Normal;
   if (bt.marcato) n.accentuated = M.AccentuationType.Heavy;

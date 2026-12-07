@@ -23,6 +23,8 @@ const TUNINGS: Record<string, { name: string; strings: number; notes: number[] }
 
 const CLEFS: { v: Clef; n: string }[] = [
   { v: 'treble', n: 'Sol' },
+  { v: 'treble8vb', n: 'Sol 8vb' },
+  { v: 'treble8va', n: 'Sol 8va' },
   { v: 'bass', n: 'Fa' },
   { v: 'alto', n: 'Ut 3' },
   { v: 'tenor', n: 'Ut 4' },
@@ -75,7 +77,7 @@ export function TracksPanel() {
                   {t.staves.map((st, si) => (
                     <label key={si} className="flex items-center gap-1 text-slate-500">
                       Clé{t.staves.length > 1 ? ` ${si + 1}` : ''}
-                      <select className="field w-[70px] py-1" value={st.clef} onChange={(e) => edit('Clé', (d) => ops.setClef(d, i, si, e.target.value as Clef))}>
+                      <select className="field w-[96px] py-1" value={st.clef} onChange={(e) => edit('Clé', (d) => ops.setClef(d, i, si, e.target.value as Clef))}>
                         {CLEFS.map((c) => (<option key={c.v} value={c.v}>{c.n}</option>))}
                       </select>
                     </label>

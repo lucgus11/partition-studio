@@ -121,12 +121,20 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
 
     sourceStaves.forEach((s) => {
       const bars: BarM[] = [];
+      const voice2 = new Map<number, BarM>();
       const chords = s.chords;
       s.bars.forEach((bar, bi) => {
-        const voice = bar.voices[0];
+        const convert = (voice: at.model.Voice | undefined): BeatM[] => {
         const beats: BeatM[] = [];
         if (voice) {
+          let pendingGrace: { type: 'acc' | 'app'; notes: number[] } | undefined;
           voice.beats.forEach((b) => {
+            if (b.graceType !== M.GraceType.None) {
+              // note d'agrément : rattachée au prochain temps principal
+              pendingGrace ??= { type: b.graceType === M.GraceType.OnBeat ? 'app' : 'acc', notes: [] };
+              for (const gn of b.notes) pendingGrace.notes.push(gn.isStringed ? gn.realValue : gn.octave * 12 + gn.tone);
+              return;
+            }
             const nb: BeatM = {
               id: uid('b'),
               dur: durOf(b.duration),
@@ -189,14 +197,19 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
             if (b.lyrics?.length && b.lyrics[0]) nb.lyric = b.lyrics.join(' ').trim();
             if (b.text) nb.text = b.text;
             if (b.chordId && chords?.has(b.chordId)) nb.chord = chords.get(b.chordId)!.name;
+            if (pendingGrace && !nb.rest) {
+              nb.grace = { type: pendingGrace.type, notes: pendingGrace.notes.slice(-4) };
+            }
+            pendingGrace = undefined;
             beats.push(nb);
           });
           // Résoudre les séries de légato : le 1er temps de chaque série porte le nombre de temps couverts
+          const main = voice.beats.filter((x) => x.graceType === M.GraceType.None);
           let i = 0;
-          while (i < voice.beats.length) {
-            if (voice.beats[i].isLegatoOrigin) {
+          while (i < main.length) {
+            if (main[i].isLegatoOrigin) {
               let j = i;
-              while (j < voice.beats.length && voice.beats[j].isLegatoOrigin) j++;
+              while (j < main.length && main[j].isLegatoOrigin) j++;
               beats[i].slur = j - i;
               for (let k = i + 1; k < j; k++) delete beats[k].slur;
               i = j;
@@ -206,6 +219,10 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
             }
           }
         }
+        return beats;
+        };
+        const beats = convert(bar.voices[0]);
+        const beats2 = bar.voices[1] ? convert(bar.voices[1]) : [];
         const m = measures[bi];
         const len = measureTicks(m.num, m.den);
         const barM: BarM = beats.length ? { beats } : emptyBar(m.num, m.den);
@@ -218,12 +235,19 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
           }
         }
         bars.push(barM);
+        // seconde voix (uniquement si elle contient de vraies notes)
+        if (beats2.some((x) => !x.rest)) {
+          const bar2: BarM = { beats: beats2 };
+          if (bar2.beats.reduce((a, b) => a + beatTicks(b), 0) !== measureTicks(m.num, m.den)) refit(bar2, measureTicks(m.num, m.den));
+          voice2.set(bi, bar2);
+        }
       });
+      const bars2: BarM[] | undefined = voice2.size ? bars.map((b0, bi) => voice2.get(bi) ?? emptyBar(measures[bi].num, measures[bi].den)) : undefined;
       const clefSrc = tabStaff ? st.staves[0] : s;
       let clef = clefSrc.bars[0] ? CLEF_BACK[clefSrc.bars[0].clef] ?? 'treble' : 'treble';
       if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8vb) clef = 'treble8vb';
       if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8va) clef = 'treble8va';
-      staves.push({ clef: isPerc ? 'neutral' : clef, bars });
+      staves.push({ clef: isPerc ? 'neutral' : clef, bars, ...(bars2 ? { bars2 } : {}) });
     });
 
     const track: TrackM = {

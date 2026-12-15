@@ -35,29 +35,37 @@ export function sanitizeScore(raw: any): ScoreM {
     if (!t.staves?.length) t.staves = [{ clef: 'treble', bars: [] }];
     for (const st of t.staves) {
       st.bars = (st.bars ?? []) as BarM[];
-      while (st.bars.length < s.measures.length) {
-        const m = s.measures[st.bars.length];
-        st.bars.push(emptyBar(m.num, m.den));
-      }
-      st.bars.length = s.measures.length;
-      st.bars.forEach((bar, i) => {
-        const m = s.measures[i];
-        const len = measureTicks(m.num, m.den);
-        if (!bar.beats?.length) {
-          st.bars[i] = emptyBar(m.num, m.den);
-          return;
+      const fix = (bars: BarM[]): BarM[] => {
+        while (bars.length < s.measures.length) {
+          const m = s.measures[bars.length];
+          bars.push(emptyBar(m.num, m.den));
         }
-        for (const b of bar.beats) {
-          b.id = b.id || uid('b');
-          b.notes = b.notes ?? [];
-          b.dots = (b.dots ?? 0) as 0 | 1 | 2;
-          b.rest = !!b.rest || b.notes.length === 0;
-        }
-        const total = bar.beats.reduce((a, b) => a + beatTicks(b), 0);
-        if (total !== len) refit(bar, len);
-      });
+        bars.length = s.measures.length;
+        bars.forEach((bar, i) => {
+          const m = s.measures[i];
+          const len = measureTicks(m.num, m.den);
+          if (!bar?.beats?.length) {
+            bars[i] = emptyBar(m.num, m.den);
+            return;
+          }
+          for (const b of bar.beats) {
+            b.id = b.id || uid('b');
+            b.notes = b.notes ?? [];
+            b.dots = (b.dots ?? 0) as 0 | 1 | 2;
+            b.rest = !!b.rest || b.notes.length === 0;
+            if (b.grace && (!Array.isArray(b.grace.notes) || !b.grace.notes.length)) delete b.grace;
+          }
+          const total = bar.beats.reduce((a, b) => a + beatTicks(b), 0);
+          if (total !== len) refit(bar, len);
+        });
+        return bars;
+      };
+      fix(st.bars);
+      if (Array.isArray(st.bars2)) fix(st.bars2);
+      else delete st.bars2;
     }
   }
+  if (s.layout && typeof s.layout !== 'object') delete s.layout;
   return s;
 }
 

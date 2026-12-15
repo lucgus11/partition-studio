@@ -87,6 +87,8 @@ interface StaffCtx {
   tieStops: Set<string>;
   lyricState: { open: boolean };
   partId: string;
+  /** Numéro de voix MusicXML (1 par défaut). */
+  voice?: number;
 }
 
 function dynXml(d: DynamicMark, staff: number): string {
@@ -145,12 +147,20 @@ function noteXml(b: BeatM, ctx: StaffCtx, key: number, barLen: number, tupletInf
 
   if (b.rest) {
     out.push(
-      `<note>${isWholeBarRest ? '<rest measure="yes"/>' : '<rest/>'}<duration>${ticks}</duration><voice>1</voice>` +
+      `<note>${isWholeBarRest ? '<rest measure="yes"/>' : '<rest/>'}<duration>${ticks}</duration><voice>${ctx.voice ?? 1}</voice>` +
         (isWholeBarRest ? '' : typeXml()) +
         `<staff>${ctx.xmlStaff}</staff>${notations(null, true, false, false)}</note>`,
     );
     void barLen;
     return out.join('');
+  }
+
+  if (b.grace && t.kind !== 'drums') {
+    for (const gm of b.grace.notes) {
+      out.push(
+        `<note><grace${b.grace.type === 'acc' ? ' slash="yes"' : ''}/>${pitchXml({ midi: gm }, key)}<voice>${ctx.voice ?? 1}</voice><type>${b.grace.notes.length > 1 ? '16th' : 'eighth'}</type><staff>${ctx.xmlStaff}</staff></note>`,
+      );
+    }
   }
 
   const notes = [...b.notes];
@@ -167,7 +177,7 @@ function noteXml(b: BeatM, ctx: StaffCtx, key: number, barLen: number, tupletInf
     x += `<duration>${ticks}</duration>`;
     x += common(tieStart, tieStop);
     if (t.kind === 'drums') x += `<instrument id="${ctx.partId}-I${n.midi}"/>`;
-    x += `<voice>1</voice>${typeXml()}<staff>${ctx.xmlStaff}</staff>`;
+    x += `<voice>${ctx.voice ?? 1}</voice>${typeXml()}<staff>${ctx.xmlStaff}</staff>`;
     x += notations(n, first, tieStart, tieStop);
     if (first) x += lyricXml();
     x += '</note>';
@@ -194,10 +204,10 @@ function staffContent(score: ScoreM, ctx: StaffCtx, st: StaffM, bi: number, bar:
   }
   const whole = bar.beats.length === 1 && bar.beats[0].rest && beatTicks(bar.beats[0]) === barLen;
   bar.beats.forEach((b, i) => {
-    if (b.dyn) parts.push(dynXml(b.dyn, ctx.xmlStaff));
-    if (b.cresc) parts.push(`<direction placement="below"><direction-type><wedge type="${b.cresc === 'cresc' ? 'crescendo' : 'diminuendo'}"/></direction-type><staff>${ctx.xmlStaff}</staff></direction>`);
-    if (b.text) parts.push(`<direction placement="above"><direction-type><words>${esc(b.text)}</words></direction-type><staff>${ctx.xmlStaff}</staff></direction>`);
-    if (b.chord && ctx.xmlStaff === 1) parts.push(harmonyXml(b.chord));
+    if (!ctx.voice && b.dyn) parts.push(dynXml(b.dyn, ctx.xmlStaff));
+    if (!ctx.voice && b.cresc) parts.push(`<direction placement="below"><direction-type><wedge type="${b.cresc === 'cresc' ? 'crescendo' : 'diminuendo'}"/></direction-type><staff>${ctx.xmlStaff}</staff></direction>`);
+    if (!ctx.voice && b.text) parts.push(`<direction placement="above"><direction-type><words>${esc(b.text)}</words></direction-type><staff>${ctx.xmlStaff}</staff></direction>`);
+    if (b.chord && ctx.xmlStaff === 1 && !ctx.voice) parts.push(harmonyXml(b.chord));
     parts.push(noteXml(b, ctx, me.key, barLen, b.tuplet ? { start: tupStart.has(i), stop: tupStop.has(i) } : null, whole));
   });
   void st;
@@ -205,8 +215,13 @@ function staffContent(score: ScoreM, ctx: StaffCtx, st: StaffM, bi: number, bar:
 }
 
 function computeSpans(track: TrackM, staff: StaffM, ctx: StaffCtx) {
+  for (const bars of staff.bars2 ? [staff.bars, staff.bars2] : [staff.bars]) spansFor(bars, ctx);
+  void track;
+}
+
+function spansFor(bars: BarM[], ctx: StaffCtx) {
   const flat: { b: BeatM }[] = [];
-  for (const bar of staff.bars) for (const b of bar.beats) flat.push({ b });
+  for (const bar of bars) for (const b of bar.beats) flat.push({ b });
   flat.forEach(({ b }, i) => {
     if (b.slur && !b.rest) {
       const dest = flat[i + b.slur];
@@ -220,7 +235,6 @@ function computeSpans(track: TrackM, staff: StaffM, ctx: StaffCtx) {
       if (next && !next.b.rest) for (const n of b.notes) if (n.tie && next.b.notes.some((m) => m.midi === n.midi)) ctx.tieStops.add(`${next.b.id}:${n.midi}`);
     }
   });
-  void track;
 }
 
 function tuningXml(tuning: number[]): string {
@@ -341,6 +355,11 @@ export function toMusicXml(score: ScoreM): string {
         const bar = st.bars[bi];
         if (ci > 0) x.push(`<backup><duration>${len}</duration></backup>`);
         x.push(staffContent(score, ctx, st, bi, bar));
+        const bar2 = st.bars2?.[bi];
+        if (bar2 && bar2.beats.some((b2) => !b2.rest)) {
+          x.push(`<backup><duration>${len}</duration></backup>`);
+          x.push(staffContent(score, { ...ctx, voice: 2 }, st, bi, bar2));
+        }
       });
 
       // barres de droite

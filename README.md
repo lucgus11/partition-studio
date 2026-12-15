@@ -39,6 +39,9 @@ L'app doit être servie en **HTTPS** (Vercel le fait) pour le service worker et 
 - Multi-pistes / multi-instruments (~40 instruments : portées, tablature guitare/basse, percussions), clés, armures, métriques.
 - Saisie souris (note fantôme), durées, points, triolets/n-olets, altérations, silences, liaisons, legato.
 - Saisie au clavier MIDI (pas à pas, accords) et monitoring (Chrome/Edge/Opera uniquement).
+- Deux voix par portée (Alt+1 / Alt+2), notes d'agrément (acciaccature, appoggiature), ornements, lignes d'octave (8va…), clés de sol 8va/8vb.
+- Mise en page personnalisable (mesures par ligne, espacement, noms d'instruments, numéros de mesure, éléments affichés, format de page, marges).
+- Export PDF : partition complète, toutes les parties (une par page) ou instrument par instrument.
 - Nuances, articulations, tempo, reprises, volta, barres de mesure, accords, paroles.
 - Lecture avec curseur synchronisé, boucle, métronome, décompte, vitesse, mixeur (volume/pan/solo/muet).
 - Import : MusicXML (.xml/.musicxml/.mxl), MIDI, Guitar Pro, JSON. Export : MusicXML, MXL, MIDI, JSON, PDF, WAV, MP3.
@@ -58,6 +61,8 @@ L'app doit être servie en **HTTPS** (Vercel le fait) pour le service worker et 
 | N / V | mode saisie / sélection |
 | L / M | boucle sur la sélection / métronome |
 | Alt+↑↓ | changer de portée |
+| Alt+1 / Alt+2 | voix 1 / voix 2 |
+| Échap | quitter le mode agrément |
 | Espace | lecture / pause |
 | Ctrl+Z / Ctrl+Y | annuler / rétablir |
 | Ctrl+C / X / V | copier / couper / coller |
@@ -83,7 +88,7 @@ Le modèle est la source de vérité ; AlphaTab ne sert qu'au rendu et à la lec
 
 ## Limites connues
 
-- Une seule voix par portée.
+- Deux voix par portée au maximum.
 - Import MIDI quantifié à la double croche, sans détection de triolets.
 - ≈15 canaux mélodiques distincts en lecture (limite MIDI).
 - Pas de transposition écrite pour instruments transpositeurs.

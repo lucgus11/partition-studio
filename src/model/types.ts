@@ -38,6 +38,8 @@ export interface BeatM {
   /** Le temps est écrit sous une ligne d'octave (les hauteurs MIDI restent les hauteurs sonores). */
   ottava?: Ottava;
   orn?: Ornament;
+  /** Notes d'agrément jouées juste avant ce temps (acciaccature barrée ou appoggiature). */
+  grace?: { type: 'acc' | 'app'; notes: number[] };
   cresc?: 'cresc' | 'decresc';
   /** Legato : liaison de phrasé jusqu'au Nième temps suivant portant des notes. */
   slur?: number;
@@ -53,6 +55,8 @@ export interface BarM {
 export interface StaffM {
   clef: Clef;
   bars: BarM[];
+  /** Seconde voix (mêmes mesures que `bars`, créée à la demande). */
+  bars2?: BarM[];
 }
 
 export interface TrackM {
@@ -111,6 +115,40 @@ export interface ScoreM {
   tempo: number;
   measures: MeasureM[];
   tracks: TrackM[];
+  /** Options de mise en page / d'affichage de la partition. */
+  layout?: LayoutOptions;
+}
+
+export type TrackNameMode = 'full' | 'short' | 'none';
+export type PageFormat = 'a4' | 'a4l' | 'a3' | 'letter' | 'letterl';
+
+/** Personnalisation de la partition (enregistrée avec le fichier). */
+export interface LayoutOptions {
+  /** Mesures par ligne (0 = automatique). */
+  barsPerRow?: number;
+  /** Espacement horizontal : 0.5 (serré) → 1.5 (aéré). */
+  stretch?: number;
+  /** Espace vertical entre les systèmes (px). */
+  systemSpacing?: number;
+  trackNames?: TrackNameMode;
+  /** Nom des pistes sur les lignes suivantes. */
+  trackNamesOther?: TrackNameMode;
+  barNumbers?: 'all' | 'system' | 'none';
+  showTitle?: boolean;
+  showComposer?: boolean;
+  showLyricist?: boolean;
+  showArranger?: boolean;
+  showCopyright?: boolean;
+  showTempo?: boolean;
+  showDynamics?: boolean;
+  showChords?: boolean;
+  showLyrics?: boolean;
+  showSections?: boolean;
+  showTuning?: boolean;
+  /** Format de papier pour l'impression / le PDF. */
+  page?: PageFormat;
+  /** Marge de page (px). */
+  margin?: number;
 }
 
 /** Adresse d'un temps dans la partition. */
@@ -119,6 +157,8 @@ export interface Caret {
   staff: number;
   bar: number;
   beat: number;
+  /** 0 = voix 1 (défaut), 1 = voix 2. */
+  voice?: 0 | 1;
 }
 
 export interface Selection {

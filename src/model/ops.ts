@@ -10,8 +10,52 @@ import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NoteM, Ornam
 
 // ───────────────────────── Utilitaires de lecture ─────────────────────────
 
-export function getBar(s: ScoreM, c: Pick<Caret, 'track' | 'staff' | 'bar'>): BarM | undefined {
-  return s.tracks[c.track]?.staves[c.staff]?.bars[c.bar];
+type VoiceAddr = Pick<Caret, 'track' | 'staff' | 'bar'> & { voice?: 0 | 1 };
+
+export function getBar(s: ScoreM, c: VoiceAddr): BarM | undefined {
+  const st = s.tracks[c.track]?.staves[c.staff];
+  return c.voice === 1 ? st?.bars2?.[c.bar] : st?.bars[c.bar];
+}
+
+/** Mesures de la voix demandée (undefined si la voix 2 n'existe pas encore). */
+export function voiceBars(st: StaffM | undefined, voice?: 0 | 1): BarM[] | undefined {
+  return voice === 1 ? st?.bars2 : st?.bars;
+}
+
+/** Toutes les voix d'une portée (voix 1, puis voix 2 si elle existe). */
+export function allVoiceBars(st: StaffM): BarM[][] {
+  return st.bars2 ? [st.bars, st.bars2] : [st.bars];
+}
+
+/** Crée la voix 2 d'une portée (mesures remplies de silences) si elle n'existe pas. */
+export function ensureVoice2(s: ScoreM, track: number, staff: number): void {
+  const st = s.tracks[track]?.staves[staff];
+  if (st && !st.bars2) st.bars2 = s.measures.map((m) => emptyBar(m.num, m.den));
+}
+
+/** Supprime la voix 2 d'une portée. */
+export function removeVoice2(s: ScoreM, track: number, staff: number): void {
+  const st = s.tracks[track]?.staves[staff];
+  if (st) delete st.bars2;
+}
+
+/** Ajoute une note d'agrément avant le temps visé (ne consomme pas de durée). */
+export function addGrace(s: ScoreM, c: Caret, type: 'acc' | 'app', midi: number): boolean {
+  const b = getBar(s, c)?.beats[c.beat];
+  if (!b || b.rest) return false;
+  if (!b.grace || b.grace.type !== type) b.grace = { type, notes: [] };
+  const i = b.grace.notes.lastIndexOf(midi);
+  if (i === b.grace.notes.length - 1 && i >= 0) b.grace.notes.pop(); // même note deux fois de suite = retire
+  else b.grace.notes.push(midi);
+  if (b.grace.notes.length > 4) b.grace.notes.shift();
+  if (!b.grace.notes.length) delete b.grace;
+  return true;
+}
+
+export function clearGrace(s: ScoreM, r: Range): void {
+  forEachBeat(s, r, (b) => {
+    delete b.grace;
+  });
 }
 
 export function beatStarts(beats: BeatM[]): number[] {
@@ -183,7 +227,7 @@ function copyNote(n: NoteM): NoteM {
  * Règles : remplace les temps recouverts ; ajoute à l'accord si le temps visé
  * a la même durée ; remplace en place à l'intérieur d'un n-olet existant.
  */
-export function enterAt(s: ScoreM, at: Pick<Caret, 'track' | 'staff' | 'bar'>, tick: number, p: EntryParams): EntryResult | undefined {
+export function enterAt(s: ScoreM, at: VoiceAddr, tick: number, p: EntryParams): EntryResult | undefined {
   const bar = getBar(s, at);
   if (!bar) return undefined;
   const barLen = barTicks(s, at.bar);
@@ -195,8 +239,9 @@ export function enterAt(s: ScoreM, at: Pick<Caret, 'track' | 'staff' | 'bar'>, t
   const sameLen = target.dur === p.dur && target.dots === p.dots && (target.tuplet ?? 0) === (p.tuplet ?? 0);
 
   const result = (idx: number): EntryResult => {
-    const caret: Caret = { track: at.track, staff: at.staff, bar: at.bar, beat: idx };
-    const next: Caret = idx + 1 < bar.beats.length ? { ...caret, beat: idx + 1 } : { track: at.track, staff: at.staff, bar: at.bar + 1, beat: 0 };
+    const v = at.voice === 1 ? { voice: 1 as const } : {};
+    const caret: Caret = { track: at.track, staff: at.staff, bar: at.bar, beat: idx, ...v };
+    const next: Caret = idx + 1 < bar.beats.length ? { ...caret, beat: idx + 1 } : { track: at.track, staff: at.staff, bar: at.bar + 1, beat: 0, ...v };
     return { caret, next };
   };
 
@@ -250,6 +295,7 @@ export function enterAt(s: ScoreM, at: Pick<Caret, 'track' | 'staff' | 'bar'>, t
 export interface Range {
   track: number;
   staff: number;
+  voice?: 0 | 1;
   from: { bar: number; beat: number };
   to: { bar: number; beat: number };
 }
@@ -257,14 +303,14 @@ export interface Range {
 export function normRange(a: Caret, b: Caret): Range {
   const a1 = a.bar < b.bar || (a.bar === b.bar && a.beat <= b.beat);
   const [f, t] = a1 ? [a, b] : [b, a];
-  return { track: a.track, staff: a.staff, from: { bar: f.bar, beat: f.beat }, to: { bar: t.bar, beat: t.beat } };
+  return { track: a.track, staff: a.staff, ...(a.voice ? { voice: a.voice } : {}), from: { bar: f.bar, beat: f.beat }, to: { bar: t.bar, beat: t.beat } };
 }
 
 export function forEachBeat(s: ScoreM, r: Range, fn: (beat: BeatM, bar: BarM, bi: number, idx: number) => void): void {
-  const staff = s.tracks[r.track]?.staves[r.staff];
-  if (!staff) return;
+  const bars = voiceBars(s.tracks[r.track]?.staves[r.staff], r.voice);
+  if (!bars) return;
   for (let bi = r.from.bar; bi <= r.to.bar; bi++) {
-    const bar = staff.bars[bi];
+    const bar = bars[bi];
     if (!bar) continue;
     const a = bi === r.from.bar ? r.from.beat : 0;
     const b = bi === r.to.bar ? r.to.beat : bar.beats.length - 1;
@@ -276,10 +322,10 @@ export function deleteRange(s: ScoreM, r: Range): void {
   forEachBeat(s, r, (b) => {
     b.rest = true;
     b.notes = [];
-    delete b.dyn; delete b.staccato; delete b.accent; delete b.marcato; delete b.tenuto; delete b.cresc; delete b.slur;
+    delete b.dyn; delete b.staccato; delete b.accent; delete b.marcato; delete b.tenuto; delete b.cresc; delete b.slur; delete b.grace; delete b.orn;
   });
   for (let bi = r.from.bar; bi <= r.to.bar; bi++) {
-    const bar = s.tracks[r.track].staves[r.staff].bars[bi];
+    const bar = voiceBars(s.tracks[r.track].staves[r.staff], r.voice)?.[bi];
     if (bar) normalizeBar(bar);
   }
 }
@@ -297,7 +343,7 @@ export function setDuration(s: ScoreM, r: Range, patch: { dur?: Dur; dots?: 0 | 
   const refs: { bar: number; beat: number }[] = [];
   forEachBeat(s, r, (_b, _bar, bi, i) => refs.push({ bar: bi, beat: i }));
   for (const ref of refs.reverse()) {
-    const bar = s.tracks[r.track].staves[r.staff].bars[ref.bar];
+    const bar = voiceBars(s.tracks[r.track].staves[r.staff], r.voice)?.[ref.bar];
     const b = bar?.beats[ref.beat];
     if (!b) continue;
     const start = beatStarts(bar.beats)[ref.beat];
@@ -452,20 +498,20 @@ export function insertMeasures(s: ScoreM, at: number, count = 1, template?: Part
     fresh.push(makeMeasure({ num: ref?.num ?? 4, den: ref?.den ?? 4, key: ref?.key ?? 0, minor: ref?.minor, ...template }));
   }
   s.measures.splice(at, 0, ...fresh);
-  for (const t of s.tracks) for (const st of t.staves) st.bars.splice(at, 0, ...fresh.map((m) => emptyBar(m.num, m.den)));
+  for (const t of s.tracks) for (const st of t.staves) for (const bars of allVoiceBars(st)) bars.splice(at, 0, ...fresh.map((m) => emptyBar(m.num, m.den)));
 }
 
 export function deleteMeasures(s: ScoreM, from: number, to: number): void {
   const count = to - from + 1;
   if (count >= s.measures.length) return; // garder au moins une mesure
   s.measures.splice(from, count);
-  for (const t of s.tracks) for (const st of t.staves) st.bars.splice(from, count);
+  for (const t of s.tracks) for (const st of t.staves) for (const bars of allVoiceBars(st)) bars.splice(from, count);
 }
 
 export function clearMeasures(s: ScoreM, from: number, to: number, trackIdx?: number): void {
   for (let ti = 0; ti < s.tracks.length; ti++) {
     if (trackIdx !== undefined && ti !== trackIdx) continue;
-    for (const st of s.tracks[ti].staves) for (let b = from; b <= to; b++) if (st.bars[b]) st.bars[b] = emptyBar(s.measures[b].num, s.measures[b].den);
+    for (const st of s.tracks[ti].staves) for (const bars of allVoiceBars(st)) for (let b = from; b <= to; b++) if (bars[b]) bars[b] = emptyBar(s.measures[b].num, s.measures[b].den);
   }
 }
 
@@ -474,7 +520,7 @@ export function setTimeSignature(s: ScoreM, from: number, to: number, num: numbe
     s.measures[i].num = num;
     s.measures[i].den = den;
     const len = measureTicks(num, den);
-    for (const t of s.tracks) for (const st of t.staves) if (st.bars[i]) refit(st.bars[i], len);
+    for (const t of s.tracks) for (const st of t.staves) for (const bars of allVoiceBars(st)) if (bars[i]) refit(bars[i], len);
   }
 }
 
@@ -558,10 +604,11 @@ export function transpose(s: ScoreM, o: TransposeOptions): void {
     const t = s.tracks[ti];
     if (!t || t.kind === 'drums') continue;
     for (const st of t.staves) {
-      for (let bi = o.from; bi <= o.to; bi++) {
-        const bar = st.bars[bi];
+      for (const bars of allVoiceBars(st)) for (let bi = o.from; bi <= o.to; bi++) {
+        const bar = bars[bi];
         if (!bar) continue;
         for (const b of bar.beats) {
+          if (b.grace) b.grace.notes = b.grace.notes.map((m) => Math.max(0, Math.min(127, m + o.semitones)));
           for (const n of b.notes) {
             n.midi = Math.max(0, Math.min(127, n.midi + o.semitones));
             delete n.spell;
@@ -620,7 +667,10 @@ export function changeInstrument(s: ScoreM, idx: number, instrumentId: string): 
   t.staves.forEach((st, i) => (st.clef = inst.clefs[i]));
   if (inst.kind === 'drums') {
     // les notes mélodiques n'ont pas de sens sur une portée de batterie : on vide
-    for (const st of t.staves) st.bars = s.measures.map((m) => emptyBar(m.num, m.den));
+    for (const st of t.staves) {
+      st.bars = s.measures.map((m) => emptyBar(m.num, m.den));
+      delete st.bars2;
+    }
   }
 }
 

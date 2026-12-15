@@ -43,6 +43,8 @@ export function useShortcuts() {
       if (e.altKey) {
         if (k === 'ArrowUp') { e.preventDefault(); A.moveStaff(-1); }
         if (k === 'ArrowDown') { e.preventDefault(); A.moveStaff(1); }
+        if (e.code === 'Digit1') { e.preventDefault(); A.setVoice(0); }
+        if (e.code === 'Digit2') { e.preventDefault(); A.setVoice(1); }
         return;
       }
 
@@ -64,7 +66,9 @@ export function useShortcuts() {
         case 'End': e.preventDefault(); A.selectCaret({ ...A.caret(), bar: st.score.measures.length - 1, beat: 0 }, e.shiftKey); return;
         case 'Delete':
         case 'Backspace': e.preventDefault(); A.deleteSelection(); return;
-        case 'Escape': st.setInput({ mode: 'select' }); st.select(null); return;
+        case 'Escape':
+          if (st.input.grace) { st.setInput({ grace: undefined }); return; }
+          st.setInput({ mode: 'select' }); st.select(null); return;
         case '.': e.preventDefault(); A.toggleDot(); return;
         case 'r': case 'R': case '0': e.preventDefault(); A.insertRest(); return;
         case 't': case 'T': A.toggleTie(); return;

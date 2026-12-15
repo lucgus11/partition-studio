@@ -4,7 +4,7 @@ import * as ops from '../model/ops';
 import { keyAlters, LETTER_PC } from '../model/pitch';
 import { beatStarts, getBar } from '../model/ops';
 import { newScore, type NewScoreOptions } from '../model/factory';
-import type { BeatM, Caret, Clef, Dur, DynamicMark, Ornament, Ottava, ScoreM, Selection, Spell } from '../model/types';
+import type { BeatM, Caret, Clef, Dur, DynamicMark, LayoutOptions, Ornament, Ottava, ScoreM, Selection, Spell } from '../model/types';
 import { encodeMp3, encodeWav } from '../io/audio';
 import { downloadBlob, readFileBytes, safeName } from '../io/download';
 import { importAlphaFile } from '../io/importAlpha';
@@ -76,13 +76,54 @@ export function selectBar(bar: number, track?: number, staff?: number) {
   const c = caret();
   const t = track ?? c.track;
   const st = staff ?? c.staff;
-  const n = (getBar(score, { track: t, staff: st, bar })?.beats.length ?? 1) - 1;
-  S().setSelection({ anchor: { track: t, staff: st, bar, beat: 0 }, head: { track: t, staff: st, bar, beat: n } });
+  const voice = c.track === t && c.staff === st ? c.voice : undefined;
+  const v = voice === 1 ? { voice: 1 as const } : {};
+  const n = (getBar(score, { track: t, staff: st, bar, ...v })?.beats.length ?? 1) - 1;
+  S().setSelection({ anchor: { track: t, staff: st, bar, beat: 0, ...v }, head: { track: t, staff: st, bar, beat: n, ...v } });
 }
 
 function scrollToCaret() {
   /* l'utilisateur voit la sélection ; le défilement automatique est géré par la vue */
   window.dispatchEvent(new CustomEvent('ps-scroll-caret'));
+}
+
+// ───────────────────────── Voix & agréments ─────────────────────────
+
+/** Bascule la saisie entre la voix 1 et la voix 2 de la portée courante (la voix 2 est créée au besoin). */
+export function setVoice(v: 0 | 1) {
+  const c = caret();
+  const st = S();
+  const staff = st.score.tracks[c.track].staves[c.staff];
+  if (v === 1 && !staff.bars2) st.edit('Voix 2', (d) => ops.ensureVoice2(d, c.track, c.staff), 'keep');
+  const cur = S().score.tracks[c.track].staves[c.staff];
+  const src = getBar(S().score, c);
+  const tick = src ? beatStarts(src.beats)[c.beat] ?? 0 : 0;
+  const dst = v === 1 ? cur.bars2?.[c.bar] : cur.bars[c.bar];
+  const idx = dst ? ops.beatAtTick(dst, tick)?.index ?? 0 : 0;
+  const nc: Caret = { track: c.track, staff: c.staff, bar: c.bar, beat: idx, ...(v === 1 ? { voice: 1 as const } : {}) };
+  S().setInput({ voice: v });
+  S().setSelection({ anchor: nc, head: nc });
+}
+
+/** Supprime la voix 2 de la portée courante. */
+export function removeVoice2() {
+  const c = caret();
+  S().edit('Supprimer la voix 2', (d) => ops.removeVoice2(d, c.track, c.staff), () => {
+    S().setInput({ voice: 0 });
+    return { anchor: { ...c, voice: undefined, beat: 0 }, head: { ...c, voice: undefined, beat: 0 } };
+  });
+}
+
+/** Active / désactive le mode saisie de notes d'agrément. */
+export function toggleGraceMode(type: 'acc' | 'app') {
+  const cur = S().input.grace;
+  S().setInput({ grace: cur === type ? undefined : type, mode: 'note' });
+  if (cur !== type) S().notify(type === 'acc' ? 'Acciaccature : cliquez ou tapez la note d\'agrément (échap pour quitter)' : 'Appoggiature : cliquez ou tapez la note d\'agrément (échap pour quitter)');
+}
+
+export function clearGraces() {
+  const r = range();
+  if (r) S().edit('Retirer les notes d\'agrément', (d) => ops.clearGrace(d, r));
 }
 
 // ───────────────────────── Saisie ─────────────────────────
@@ -113,6 +154,17 @@ export function insertNote(o: InsertOptions): Caret | null {
   const tm = st.score.tracks[at.track];
   const bar = getBar(st.score, at);
   if (!tm || !bar) return null;
+  // Mode « note d'agrément » : la note devient un agrément du temps visé, sans consommer de durée
+  if (st.input.grace && !o.rest) {
+    const type = st.input.grace;
+    let ok = false;
+    st.edit('Note d\'agrément', (d) => {
+      ok = ops.addGrace(d, at, type, o.midi);
+    }, () => ({ anchor: at, head: at }));
+    if (!ok) st.notify('Placez le curseur sur une note pour lui ajouter une note d\'agrément.', 'error');
+    else if (o.audition !== false) host.audition(tm, [o.midi]);
+    return ok ? at : null;
+  }
   const tick = beatStarts(bar.beats)[at.beat] ?? 0;
   const inp = st.input;
   let result: ops.EntryResult | undefined;
@@ -181,6 +233,11 @@ export function typeLetter(letterName: string, chord: boolean) {
     // altération explicite : on part de la note naturelle
     midi = nearestPitch(idx, ref, 0) + (st.input.acc === 'sharp' ? 1 : st.input.acc === 'flat' ? -1 : 0);
     spell = st.input.acc;
+  }
+  // Mode agrément : la note s'attache au temps sélectionné (on n'avance pas)
+  if (st.input.grace) {
+    insertNote({ midi, spell, at: c });
+    return;
   }
   // Curseur sur une note déjà écrite : la saisie continue au temps suivant (Maj+lettre = accord)
   let at: Caret | undefined;
@@ -499,8 +556,34 @@ export function exportMidi() {
   downloadBlob(`${safeName(fileName || score.title)}.mid`, new Blob([host.exportMidiBytes() as BlobPart], { type: 'audio/midi' }));
 }
 
-export function exportPdf() {
-  host.print(S().printScale);
+/**
+ * Export PDF via la fenêtre d'impression du navigateur (« Enregistrer au format PDF »).
+ * - 'all'   : partition complète
+ * - 'parts' : toutes les parties dans un même document, une partie (instrument) par page
+ * - nombre  : une seule partie (l'instrument d'indice donné) ; le titre de la fenêtre sert de nom de fichier
+ */
+export function exportPdf(which: 'all' | 'parts' | number = 'all') {
+  const { score, printScale } = S();
+  const all = score.tracks.map((_, i) => i);
+  try {
+    if (which === 'all') host.printGroups([{ label: '', tracks: all }], { scale: printScale });
+    else if (which === 'parts') host.printGroups(all.map((i) => ({ label: score.tracks[i].name, tracks: [i] })), { scale: printScale });
+    else host.printGroups([{ label: score.tracks[which]?.name ?? '', tracks: [which] }], { scale: printScale });
+  } catch (e: any) {
+    S().notify(e?.message ?? String(e), 'error');
+  }
+}
+
+export function setLayoutOptions(patch: LayoutOptions) {
+  S().edit('Mise en page', (d) => {
+    d.layout = { ...(d.layout ?? {}), ...patch };
+  });
+}
+
+export function resetLayoutOptions() {
+  S().edit('Mise en page', (d) => {
+    delete d.layout;
+  });
 }
 
 export async function exportAudio(

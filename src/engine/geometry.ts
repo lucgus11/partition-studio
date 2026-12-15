@@ -1,4 +1,7 @@
 /** Géométrie du rendu : traduit un point de l'écran en (piste, portée, mesure, temps, hauteur). */
+import * as at from '@coderline/alphatab';
+import { beatAtTick, beatStarts } from '../model/ops';
+import { useStore } from '../store/useStore';
 import { host } from './host';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -8,6 +11,8 @@ export interface Hit {
   staff: number;
   bar: number;
   beat: number;
+  /** Voix du temps visé (0 = voix 1). */
+  voice: 0 | 1;
   beatRect: Rect;
   /** Centre horizontal des têtes de notes. */
   noteX: number;
@@ -28,7 +33,14 @@ function lookup() {
   return host.api?.renderer?.boundsLookup ?? null;
 }
 
-export function hitTest(x: number, y: number, zoom: number): Hit | null {
+/** Index du temps dans le modèle (les temps « grâce » d'AlphaTab ne comptent pas). */
+function modelIndex(b: at.model.Beat): number {
+  let k = 0;
+  for (let i = 0; i < b.index; i++) if (b.voice.beats[i].graceType === at.model.GraceType.None) k++;
+  return k;
+}
+
+export function hitTest(x: number, y: number, zoom: number, voice: 0 | 1 = 0): Hit | null {
   const lk = lookup();
   if (!lk) return null;
   let best: { bb: any; dist: number } | null = null;
@@ -51,7 +63,11 @@ export function hitTest(x: number, y: number, zoom: number): Hit | null {
   if (!beats.length) return null;
   let bi = 0;
   let bestD = Infinity;
-  beats.forEach((be, i) => {
+  // on vise d'abord les temps de la voix active ; à défaut (voix vide) ceux de la voix 1
+  const wanted = beats.filter((be) => be.beat.voice.index === voice);
+  const pool: any[] = wanted.length ? wanted : beats.filter((be) => be.beat.voice.index === 0);
+  const list = pool.length ? pool : beats;
+  list.forEach((be, i) => {
     const cx = be.visualBounds.x + be.visualBounds.w / 2;
     const d = Math.abs(x - cx);
     if (d < bestD) {
@@ -59,16 +75,30 @@ export function hitTest(x: number, y: number, zoom: number): Hit | null {
       bi = i;
     }
   });
-  const be = beats[bi];
+  const be = list[bi];
   const space = LINE_SPACE * zoom;
   const top = bb.visualBounds.y;
   const half = Math.round((y - top) / (space / 2));
   const bar = bb.bar;
+  let beatIdx = modelIndex(be.beat);
+  let hitVoice: 0 | 1 = be.beat.voice.index === 1 ? 1 : 0;
+  if (hitVoice !== voice) {
+    // voix demandée absente de l'écran : on retrouve le temps de même position dans le modèle
+    const st = useStore.getState().score.tracks[bar.staff.track.index]?.staves[bar.staff.index];
+    const bars = voice === 1 ? st?.bars2 : st?.bars;
+    const src = st?.bars[bar.index];
+    if (bars?.[bar.index] && src) {
+      const tick = beatStarts(src.beats)[beatIdx] ?? 0;
+      beatIdx = beatAtTick(bars[bar.index], tick)?.index ?? 0;
+      hitVoice = voice;
+    }
+  }
   return {
     track: bar.staff.track.index,
     staff: bar.staff.index,
     bar: bar.index,
-    beat: be.beat.index,
+    beat: beatIdx,
+    voice: hitVoice,
     beatRect: { x: be.visualBounds.x, y: be.visualBounds.y, w: be.visualBounds.w, h: be.visualBounds.h },
     noteX: be.onNotesX ?? be.visualBounds.x + be.visualBounds.w / 2,
     top,
@@ -80,11 +110,20 @@ export function hitTest(x: number, y: number, zoom: number): Hit | null {
 }
 
 /** Rectangle d'un temps pour l'affichage de la sélection. */
-export function beatRect(track: number, staff: number, bar: number, beat: number): { rect: Rect; staffRect: Rect } | null {
+export function beatRect(track: number, staff: number, bar: number, beat: number, voice: 0 | 1 = 0): { rect: Rect; staffRect: Rect } | null {
   const lk = lookup();
-  const score = host.alphaScore;
-  if (!lk || !score) return null;
-  const b = score.tracks[track]?.staves[staff]?.bars[bar]?.voices[0]?.beats[beat];
+  if (!lk || !host.alphaScore) return null;
+  let b = host.alphaBeat(track, staff, bar, beat, voice);
+  if (!b && voice === 1) {
+    // voix 2 vide à l'écran : on se cale sur le temps de même position de la voix 1
+    const st = useStore.getState().score.tracks[track]?.staves[staff];
+    const bars2 = st?.bars2?.[bar];
+    if (st && bars2) {
+      const tick = beatStarts(bars2.beats)[beat] ?? 0;
+      const i1 = beatAtTick(st.bars[bar], tick)?.index ?? 0;
+      b = host.alphaBeat(track, staff, bar, i1, 0);
+    }
+  }
   if (!b) return null;
   const found = (lk as any).findBeat(b);
   if (!found) return null;

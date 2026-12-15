@@ -3,7 +3,7 @@
  * le mixeur, la boucle et le métronome. Un seul exemplaire pour toute l'application.
  */
 import * as at from '@coderline/alphatab';
-import type { ScoreM, TrackM } from '../model/types';
+import type { LayoutOptions, PageFormat, ScoreM, TrackM } from '../model/types';
 import { buildAlphaScore } from './buildScore';
 
 export type HostEvent = 'rendered' | 'state' | 'position' | 'ready' | 'soundfont' | 'bar' | 'error';
@@ -31,6 +31,36 @@ function resources(dark: boolean) {
         secondaryGlyphColor: '#4b5563',
         scoreInfoColor: '#111827',
       };
+}
+
+export const PAGE_MM: Record<PageFormat, { w: number; h: number; label: string }> = {
+  a4: { w: 210, h: 297, label: 'A4 portrait' },
+  a4l: { w: 297, h: 210, label: 'A4 paysage' },
+  a3: { w: 297, h: 420, label: 'A3 portrait' },
+  letter: { w: 216, h: 279, label: 'Letter portrait' },
+  letterl: { w: 279, h: 216, label: 'Letter paysage' },
+};
+
+/** Applique les options de mise en page de la partition aux réglages AlphaTab. */
+export function applyLayout(settings: at.Settings, L: LayoutOptions | undefined): void {
+  const el = settings.notation.elements;
+  const vis = (e: at.NotationElement, v: boolean | undefined, def = true) => el.set(e, v ?? def);
+  vis(at.NotationElement.ScoreTitle, L?.showTitle);
+  vis(at.NotationElement.ScoreMusic, L?.showComposer);
+  vis(at.NotationElement.ScoreWordsAndMusic, L?.showComposer);
+  vis(at.NotationElement.ScoreWords, L?.showLyricist);
+  vis(at.NotationElement.ScoreCopyright, L?.showCopyright);
+  vis(at.NotationElement.EffectTempo, L?.showTempo);
+  vis(at.NotationElement.EffectDynamics, L?.showDynamics);
+  vis(at.NotationElement.EffectChordNames, L?.showChords);
+  vis(at.NotationElement.EffectLyrics, L?.showLyrics);
+  vis(at.NotationElement.EffectMarker, L?.showSections);
+  vis(at.NotationElement.GuitarTuning, L?.showTuning, false);
+  settings.display.barsPerRow = L?.barsPerRow && L.barsPerRow > 0 ? Math.round(L.barsPerRow) : -1;
+  settings.display.stretchForce = L?.stretch ?? 1;
+  const sp = L?.systemSpacing ?? 10;
+  settings.display.systemPaddingTop = sp;
+  settings.display.systemPaddingBottom = sp;
 }
 
 class Host {
@@ -137,6 +167,8 @@ class Host {
       return;
     }
     if (this.playing) this.api.stop();
+    applyLayout(this.api.settings, model.layout);
+    this.api.updateSettings();
     const { score } = buildAlphaScore(model, this.api.settings);
     this.alphaScore = score;
     const indexes = model.tracks.map((_, i) => i);
@@ -191,9 +223,21 @@ class Host {
     api.tickPosition = api.tickCache.getMasterBarStart(mb);
   }
 
+  /** Temps AlphaTab correspondant à un temps du modèle (les notes d'agrément ajoutent des temps côté AlphaTab). */
+  alphaBeat(track: number, staff: number, bar: number, beat: number, voice: 0 | 1 = 0): at.model.Beat | undefined {
+    const v = this.alphaScore?.tracks[track]?.staves[staff]?.bars[bar]?.voices[voice];
+    if (!v) return undefined;
+    let k = -1;
+    for (const b of v.beats) {
+      if (b.graceType === at.model.GraceType.None) k++;
+      if (k === beat) return b;
+    }
+    return undefined;
+  }
+
   seekToBeat(track: number, staff: number, bar: number, beat: number) {
     const api = this.api;
-    const b = this.alphaScore?.tracks[track]?.staves[staff]?.bars[bar]?.voices[0]?.beats[beat];
+    const b = this.alphaBeat(track, staff, bar, beat);
     if (!api || !b || !api.tickCache) return;
     api.tickPosition = api.tickCache.getBeatStart(b);
   }
@@ -373,10 +417,68 @@ class Host {
   }
 
   /** Ouvre la fenêtre d'impression du navigateur (mise en page A4, enregistrer en PDF). */
+  /**
+   * Ouvre la fenêtre d'impression (« Enregistrer au format PDF ») avec une section par groupe :
+   * un groupe = une liste de pistes rendues ensemble (partition complète ou une seule partie).
+   */
+  printGroups(groups: { label: string; tracks: number[] }[], o: { scale?: number } = {}) {
+    const api = this.api;
+    const score = this.alphaScore;
+    const model = this.model;
+    if (!api || !score || !model || !groups.length) return;
+    const L = model.layout ?? {};
+    const page = PAGE_MM[L.page ?? 'a4'];
+    const preview = window.open('', '', 'width=0,height=0');
+    if (!preview) throw new Error("La fenêtre d'impression a été bloquée par le navigateur : autorisez les pop-ups pour ce site.");
+    const title = groups.length === 1 && groups[0].label ? `${model.title} — ${groups[0].label}` : model.title;
+    preview.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title.replace(/[<>&]/g, '')}</title><style>
+      @page { size: ${page.w}mm ${page.h}mm; margin: 0; }
+      body { margin: 0; }
+      .part { box-sizing: border-box; padding-top: ${L.margin ?? 40}px; width: ${page.w}mm; break-after: page; page-break-after: always; }
+      .part:last-child { break-after: auto; page-break-after: auto; }
+      .at-surface { width: auto !important; height: auto !important; }
+      .at-surface > div { position: relative !important; left: auto !important; top: auto !important; break-inside: avoid; }
+    </style></head><body></body></html>`);
+    const cfg = at.model.JsonConverter.settingsToJsObject(api.settings);
+    let pending = groups.length;
+    const apis: at.AlphaTabApi[] = [];
+    for (const g of groups) {
+      const div = preview.document.createElement('div');
+      div.className = 'part';
+      preview.document.body.appendChild(div);
+      const settings = at.model.JsonConverter.jsObjectToSettings(cfg);
+      settings.core.enableLazyLoading = false;
+      settings.core.useWorkers = true;
+      settings.core.file = null;
+      settings.core.tracks = null;
+      settings.player.enableCursor = false;
+      settings.player.playerMode = 0;
+      settings.player.enableElementHighlighting = false;
+      settings.player.enableSeekToClick = false;
+      settings.player.enablePlaybackRangeSelection = false;
+      settings.player.soundFont = null;
+      settings.display.layoutMode = at.LayoutMode.Page;
+      settings.display.scale = o.scale ?? 0.75;
+      settings.display.stretchForce = L.stretch ?? 0.8;
+      const m = L.margin ?? 40;
+      settings.display.padding = [m, m, m, m];
+      settings.display.firstSystemPaddingTop = 20;
+      settings.display.lastSystemPaddingBottom = m;
+      settings.fillFromJson({ display: { resources: resources(false) } } as any);
+      const sub = new at.AlphaTabApi(div, settings);
+      apis.push(sub);
+      sub.renderer.postRenderFinished.on(() => {
+        if (--pending === 0) preview.print();
+      });
+      sub.renderTracks(g.tracks.map((i) => score.tracks[i]));
+    }
+    preview.focus();
+    preview.onunload = () => apis.forEach((a) => a.destroy());
+  }
+
+  /** Impression de la partition complète. */
   print(scale = 0.75) {
-    this.api?.print(undefined, {
-      display: { layoutMode: at.LayoutMode.Page, scale, resources: resources(false) },
-    });
+    this.printGroups([{ label: '', tracks: this.model?.tracks.map((_, i) => i) ?? [] }], { scale });
   }
 
   get masterBarCount() {

@@ -39,8 +39,9 @@ export function Toolbar() {
           { label: 'Ouvrir…', hint: 'Ctrl+O', onClick: () => A.pickFile() },
           { label: 'Enregistrer (.json)', hint: 'Ctrl+S', onClick: A.saveJson },
           { sep: true, label: '', onClick: () => {} },
+          { label: 'Mise en page et affichage…', onClick: () => s.set({ dialog: 'layout' }) },
           { label: 'Exporter…', hint: 'Ctrl+E', onClick: () => s.set({ dialog: 'export' }) },
-          { label: 'Imprimer / PDF', hint: 'Ctrl+P', onClick: A.exportPdf },
+          { label: 'Imprimer / PDF', hint: 'Ctrl+P', onClick: () => A.exportPdf() },
           { sep: true, label: '', onClick: () => {} },
           { label: 'Informations de la partition…', onClick: () => s.set({ dialog: 'score-info' }) },
         ]}

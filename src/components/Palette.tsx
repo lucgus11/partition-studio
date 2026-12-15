@@ -96,6 +96,16 @@ export function Palette() {
         <B title="15ma — deux octaves plus haut" onClick={() => A.setOttava('15ma')} className="text-xs font-bold">15ma</B>
         <B title="15mb — deux octaves plus bas" onClick={() => A.setOttava('15mb')} className="text-xs font-bold">15mb</B>
       </Group>
+      <Group title="Voix (Alt+1 / Alt+2)">
+        <B on={input.voice === 0} title="Voix 1 (Alt+1)" onClick={() => A.setVoice(0)} className="text-xs font-bold">V1</B>
+        <B on={input.voice === 1} title="Voix 2 — notes à contre-voix sur la même portée (Alt+2)" onClick={() => A.setVoice(1)} className="text-xs font-bold">V2</B>
+        <B title="Supprimer la voix 2 de cette portée" onClick={A.removeVoice2} className="text-xs">V2 ✕</B>
+      </Group>
+      <Group title="Notes d'agrément">
+        <B on={input.grace === 'acc'} title="Acciaccature (note brève barrée) : puis cliquez/tapez la note" onClick={() => A.toggleGraceMode('acc')} className="text-xs font-bold">Acc.</B>
+        <B on={input.grace === 'app'} title="Appoggiature : puis cliquez/tapez la note" onClick={() => A.toggleGraceMode('app')} className="text-xs font-bold">App.</B>
+        <B title="Retirer les notes d'agrément de la sélection" onClick={A.clearGraces} className="text-xs">✕</B>
+      </Group>
       <Group title="Ornements">
         <B title="Trille" onClick={() => A.setOrnament('trill')} className="font-serif text-base font-bold italic">tr</B>
         <B title="Mordant supérieur" onClick={() => A.setOrnament('mordent')} className="text-base">𝆘</B>

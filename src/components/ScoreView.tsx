@@ -3,6 +3,7 @@ import { beatRect, hitTest, masterBarRects, type Hit, type Rect } from '../engin
 import { host } from '../engine/host';
 import { drumName } from '../model/instruments';
 import { normRange } from '../model/ops';
+import type { Caret } from '../model/types';
 import { noteName, pitchFromStep, topLineStep } from '../model/pitch';
 import { drumFromHalf, insertNote, selectBar, selectCaret } from '../lib/actions';
 import { selectionRange, useStore } from '../store/useStore';
@@ -28,10 +29,14 @@ function pitchFor(hit: Hit): { midi: number; spell?: 'sharp' | 'flat' | 'natural
   const step = topLineStep(staff.clef) - hit.half;
   const p = pitchFromStep(step, key, st.input.acc);
   // sous une ligne d'octave, la hauteur sonore est décalée par rapport à la position écrite
-  const ot = staff.bars[hit.bar]?.beats[hit.beat]?.ottava;
+  const ot = (hit.voice === 1 ? staff.bars2 : staff.bars)?.[hit.bar]?.beats[hit.beat]?.ottava;
   const shift = ot === '8va' ? 12 : ot === '8vb' ? -12 : ot === '15ma' ? 24 : ot === '15mb' ? -24 : 0;
   p.midi += shift;
   return { midi: p.midi, spell: p.spell, label: noteName({ midi: p.midi, spell: p.spell }, key), valid: p.midi >= 21 && p.midi <= 108 };
+}
+
+function hitCaret(hit: Hit): Caret {
+  return { track: hit.track, staff: hit.staff, bar: hit.bar, beat: hit.beat, ...(hit.voice === 1 ? { voice: 1 as const } : {}) };
 }
 
 export function ScoreView() {
@@ -86,16 +91,16 @@ export function ScoreView() {
     const staff = score.tracks[r.track]?.staves[r.staff];
     if (!staff) return { rects, caret: null };
     for (let bi = r.from.bar; bi <= r.to.bar; bi++) {
-      const bar = staff.bars[bi];
+      const bar = (r.voice === 1 ? staff.bars2 : staff.bars)?.[bi];
       if (!bar) continue;
       const a = bi === r.from.bar ? r.from.beat : 0;
       const b = bi === r.to.bar ? r.to.beat : bar.beats.length - 1;
       for (let i = a; i <= Math.min(b, bar.beats.length - 1); i++) {
-        const g = beatRect(r.track, r.staff, bi, i);
+        const g = beatRect(r.track, r.staff, bi, i, r.voice ?? 0);
         if (!g) continue;
         const rc = { x: g.rect.x - 2, y: g.staffRect.y - 6, w: g.rect.w + 4, h: g.staffRect.h + 12 };
         rects.push(rc);
-        if (selection && bi === selection.head.bar && i === selection.head.beat) caretRect = rc;
+        if (selection && bi === selection.head.bar && i === selection.head.beat && (selection.head.voice ?? 0) === (r.voice ?? 0)) caretRect = rc;
       }
     }
     return { rects, caret: caretRect };
@@ -157,26 +162,26 @@ export function ScoreView() {
     if (d?.down) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true;
       if (d.moved && e.pointerType === 'mouse' && d.hit) {
-        const hit = hitTest(x, y, useStore.getState().zoom);
-        if (hit && hit.track === d.hit.track && hit.staff === d.hit.staff) {
+        const hit = hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice);
+        if (hit && hit.track === d.hit.track && hit.staff === d.hit.staff && hit.voice === d.hit.voice) {
           const sel = useStore.getState().selection;
-          const anchor = sel?.anchor ?? { track: d.hit.track, staff: d.hit.staff, bar: d.hit.bar, beat: d.hit.beat };
-          useStore.getState().setSelection({ anchor, head: { track: hit.track, staff: hit.staff, bar: hit.bar, beat: hit.beat } });
+          const anchor = sel?.anchor ?? hitCaret(d.hit);
+          useStore.getState().setSelection({ anchor, head: hitCaret(hit) });
         }
         return;
       }
     }
-    if (e.pointerType === 'mouse') updateGhost(hitTest(x, y, useStore.getState().zoom));
+    if (e.pointerType === 'mouse') updateGhost(hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice));
   };
 
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const { x, y } = local(e);
-    const hit = hitTest(x, y, useStore.getState().zoom);
+    const hit = hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice);
     dragRef.current = { down: true, x: e.clientX, y: e.clientY, moved: false, t: Date.now(), hit, shift: e.shiftKey };
     if (e.pointerType === 'mouse') (e.target as Element).setPointerCapture?.(e.pointerId);
     if (hit && e.pointerType === 'mouse' && (useStore.getState().input.mode === 'select' || e.shiftKey)) {
-      selectCaret({ track: hit.track, staff: hit.staff, bar: hit.bar, beat: hit.beat }, e.shiftKey);
+      selectCaret(hitCaret(hit), e.shiftKey);
     }
   };
 
@@ -185,7 +190,7 @@ export function ScoreView() {
     dragRef.current = null;
     if (!d || !d.down) return;
     const { x, y } = local(e);
-    const hit = hitTest(x, y, useStore.getState().zoom) ?? d.hit;
+    const hit = hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice) ?? d.hit;
     const st = useStore.getState();
     if (d.moved && (e.pointerType !== 'mouse' || st.input.mode === 'select')) return; // défilement / glissement
     if (d.moved) return;
@@ -193,7 +198,7 @@ export function ScoreView() {
       st.select(null);
       return;
     }
-    const c = { track: hit.track, staff: hit.staff, bar: hit.bar, beat: hit.beat };
+    const c = hitCaret(hit);
     if (e.altKey) {
       host.seekToBeat(c.track, c.staff, c.bar, c.beat);
       return;
@@ -219,7 +224,7 @@ export function ScoreView() {
 
   const onDouble = (e: React.MouseEvent) => {
     const r = hostRef.current!.getBoundingClientRect();
-    const hit = hitTest(e.clientX - r.left, e.clientY - r.top, useStore.getState().zoom);
+    const hit = hitTest(e.clientX - r.left, e.clientY - r.top, useStore.getState().zoom, useStore.getState().input.voice);
     if (hit) selectBar(hit.bar, hit.track, hit.staff);
   };
 

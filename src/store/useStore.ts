@@ -24,6 +24,10 @@ export interface InputState {
   dots: 0 | 1 | 2;
   tuplet?: number;
   acc?: Spell;
+  /** Voix de saisie (0 = voix 1, 1 = voix 2). */
+  voice: 0 | 1;
+  /** Mode « note d'agrément » : la prochaine note saisie devient un agrément du temps visé. */
+  grace?: 'acc' | 'app';
 }
 
 interface StoreState {
@@ -51,7 +55,7 @@ interface StoreState {
   speed: number;
   showTab: boolean;
   toast: { id: number; text: string; kind: 'info' | 'error' } | null;
-  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open';
+  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open' | 'layout';
 
   edit: (label: string, fn: (draft: ScoreM) => void, selAfter?: Selection | null | 'keep' | (() => Selection | null)) => void;
   undo: () => void;
@@ -109,7 +113,7 @@ export const useStore = create<StoreState>((set, get) => ({
   past: [],
   future: [],
   selection: null,
-  input: { mode: 'note', dur: 4, dots: 0 },
+  input: { mode: 'note', dur: 4, dots: 0, voice: 0 },
   fileName: 'partition',
   dirty: false,
   theme: initialTheme(),
@@ -200,7 +204,7 @@ export const useStore = create<StoreState>((set, get) => ({
       return;
     }
     const { selection } = get();
-    if (extend && selection && selection.anchor.track === c.track && selection.anchor.staff === c.staff) {
+    if (extend && selection && selection.anchor.track === c.track && selection.anchor.staff === c.staff && (selection.anchor.voice ?? 0) === (c.voice ?? 0)) {
       set({ selection: { anchor: selection.anchor, head: c } });
     } else {
       set({ selection: { anchor: c, head: c } });
@@ -231,8 +235,9 @@ export function clampCaret(score: ScoreM, c: Caret): Caret {
   const track = Math.max(0, Math.min(c.track, score.tracks.length - 1));
   const staff = Math.max(0, Math.min(c.staff, score.tracks[track].staves.length - 1));
   const bar = Math.max(0, Math.min(c.bar, score.measures.length - 1));
-  const beats = getBar(score, { track, staff, bar })?.beats.length ?? 1;
-  return { track, staff, bar, beat: Math.max(0, Math.min(c.beat, beats - 1)) };
+  const voice: 0 | 1 = c.voice === 1 && score.tracks[track].staves[staff].bars2 ? 1 : 0;
+  const beats = getBar(score, { track, staff, bar, voice })?.beats.length ?? 1;
+  return { track, staff, bar, beat: Math.max(0, Math.min(c.beat, beats - 1)), ...(voice ? { voice } : {}) };
 }
 
 // ───────────────────────── Sauvegarde automatique ─────────────────────────
@@ -248,6 +253,14 @@ useStore.subscribe((st, prev) => {
       /* quota dépassé : on ignore */
     }
   }, 600);
+});
+
+// la voix de saisie suit la voix de la sélection
+useStore.subscribe((st, prev) => {
+  if (st.selection !== prev.selection && st.selection) {
+    const v: 0 | 1 = st.selection.head.voice === 1 ? 1 : 0;
+    if (v !== st.input.voice) useStore.setState({ input: { ...st.input, voice: v } });
+  }
 });
 
 useStore.subscribe((st, prev) => {

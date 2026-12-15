@@ -24,7 +24,7 @@ const KEYS: [string, string][] = [
   ['A B C D E F G', 'Saisir une note (octave la plus proche) — Maj+lettre : ajouter à l’accord'],
   ['1 … 7', 'Durée : 1 = triple-croche… 5 = noire, 6 = blanche, 7 = ronde (1 = quadruple-croche)'],
   ['.', 'Note pointée'], ['Ctrl+3 / Ctrl+5', 'Triolet / quintolet'], ['R ou 0', 'Silence'], ['T', 'Liaison de prolongation'], ['S', 'Legato (liaison de phrasé)'],
-  ['↑ ↓', 'Hauteur ±1 demi-ton (Ctrl : octave)'], ['← →', 'Déplacer le curseur (Maj : étendre la sélection)'], ['Alt+↑ / Alt+↓', 'Portée précédente / suivante'],
+  ['↑ ↓', 'Hauteur ±1 demi-ton (Ctrl : octave)'], ['← →', 'Déplacer le curseur (Maj : étendre la sélection)'], ['Alt+↑ / Alt+↓', 'Portée précédente / suivante'], ['Alt+1 / Alt+2', 'Voix 1 / voix 2 de la portée'], ['Échap', 'Quitter le mode agrément / désélectionner'],
   ['Début / Fin', 'Première / dernière mesure'], ['Suppr', 'Effacer la sélection (devient silence)'], ['Ctrl+A', 'Tout sélectionner'],
   ['V / N', 'Mode sélection / mode saisie'], ['L', 'Boucler la sélection'], ['M', 'Métronome'], ['Ctrl+S', 'Enregistrer (JSON)'], ['Ctrl+O', 'Ouvrir'],
   ['Ctrl+E', 'Exporter'], ['Ctrl+P', 'Imprimer / PDF'], ['Alt+clic', 'Placer la lecture à cet endroit'], ['Double-clic', 'Sélectionner la mesure'], ['?', 'Cette aide'],

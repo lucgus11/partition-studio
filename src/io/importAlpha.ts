@@ -7,7 +7,8 @@ import { INSTRUMENTS } from '../model/instruments';
 import { emptyBar, makeMeasure } from '../model/factory';
 import { refit } from '../model/ops';
 import { beatTicks, measureTicks, uid } from '../model/timing';
-import type { BarM, BeatM, Clef, Dur, DynamicMark, MeasureM, NoteM, ScoreM, StaffM, TrackM, TrackKind } from '../model/types';
+import { NAV_TO_ALPHA } from '../engine/buildScore';
+import type { BarM, BeatM, Clef, Dur, DynamicMark, MeasureM, NavMark, NoteM, ScoreM, StaffM, TrackM, TrackKind } from '../model/types';
 
 const M = at.model;
 
@@ -98,6 +99,14 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
       if (e.length) m.endings = e;
     }
     if (mb.section) m.section = (mb.section.marker || mb.section.text || '').trim() || undefined;
+    if (mb.directions?.size) {
+      const nav: NavMark[] = [];
+      mb.directions.forEach((d) => {
+        const k = (Object.keys(NAV_TO_ALPHA) as NavMark[]).find((key) => NAV_TO_ALPHA[key] === d);
+        if (k) nav.push(k);
+      });
+      if (nav.length) m.nav = nav;
+    }
     if (mb.isAnacrusis) m.pickup = true;
     const ta = mb.tempoAutomations?.[0];
     if (ta && i > 0 && Math.round(ta.value) !== Math.round(measures[i - 1]?.tempo ?? src.tempo)) m.tempo = Math.round(ta.value);

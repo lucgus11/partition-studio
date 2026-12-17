@@ -7,6 +7,7 @@ import * as ops from '../model/ops';
 import { beatStarts } from '../model/ops';
 import { beatTicks, measureTicks } from '../model/timing';
 import { DRUM_PIECES } from '../model/instruments';
+import { NAV_LABEL } from '../model/types';
 import type { BarM, BeatM, Clef, DynamicMark, MeasureM, NoteM, ScoreM, StaffM, TrackM } from '../model/types';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -358,6 +359,15 @@ export function toMusicXml(score: ScoreM): string {
       if (bi === 0 || me.tempo) {
         const bpm = me.tempo ?? score.tempo;
         x.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`);
+      }
+      for (const nv of me.nav ?? []) {
+        const w = (words: string, sound: string) => `<direction placement="above"><direction-type><words font-weight="bold">${words}</words></direction-type><sound ${sound}/></direction>`;
+        if (nv === 'segno') x.push('<direction placement="above"><direction-type><segno/></direction-type><sound segno="segno"/></direction>');
+        else if (nv === 'coda') x.push('<direction placement="above"><direction-type><coda/></direction-type><sound coda="coda"/></direction>');
+        else if (nv === 'fine') x.push(w('Fine', 'fine="yes"'));
+        else if (nv === 'toCoda') x.push(w('To Coda', 'tocoda="coda"'));
+        else if (nv.startsWith('dc')) x.push(w(NAV_LABEL[nv], 'dacapo="yes"'));
+        else x.push(w(NAV_LABEL[nv], 'dalsegno="segno"'));
       }
       if (me.section) x.push(`<direction placement="above"><direction-type><rehearsal>${esc(me.section)}</rehearsal></direction-type></direction>`);
 

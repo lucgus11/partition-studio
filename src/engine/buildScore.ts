@@ -4,6 +4,7 @@
  */
 import * as at from '@coderline/alphatab';
 import { getInstrument } from '../model/instruments';
+import { clefAt } from '../model/ops';
 import { upperNeighbour } from '../model/pitch';
 import { beatTicks } from '../model/timing';
 import type { BarlineStyle, BeatM, Clef, DynamicMark, ScoreM, TrackM } from '../model/types';
@@ -193,9 +194,10 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
       sm.bars.forEach((bm, bi) => {
         const me = m.measures[bi];
         const bar = new M.Bar();
-        bar.clef = CLEF[sm.clef];
-        if (sm.clef === 'treble8vb') bar.clefOttava = M.Ottavia._8vb;
-        if (sm.clef === 'treble8va') bar.clefOttava = M.Ottavia._8va;
+        const clefNow = clefAt(sm, bi);
+        bar.clef = CLEF[clefNow];
+        if (clefNow === 'treble8vb') bar.clefOttava = M.Ottavia._8vb;
+        if (clefNow === 'treble8va') bar.clefOttava = M.Ottavia._8va;
         bar.keySignature = me.key as at.model.KeySignature;
         bar.keySignatureType = me.minor ? M.KeySignatureType.Minor : M.KeySignatureType.Major;
         if (me.barline && me.barline !== 'auto') bar.barLineRight = BARLINE[me.barline];

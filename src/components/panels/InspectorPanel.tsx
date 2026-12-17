@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import * as ops from '../../model/ops';
-import { getBar } from '../../model/ops';
+import { clefAt, getBar } from '../../model/ops';
 import { keyLabel, noteName } from '../../model/pitch';
-import type { BarlineStyle } from '../../model/types';
+import type { BarlineStyle, Clef } from '../../model/types';
 import * as A from '../../lib/actions';
 import { clampCaret, useStore } from '../../store/useStore';
 
@@ -57,6 +57,7 @@ export function InspectorPanel() {
   const span = (): [number, number] => (scope === 'bar' ? [c.bar, c.bar] : scope === 'sel' ? [range.from, range.to] : [c.bar, score.measures.length - 1]);
   const beat = getBar(score, c)?.beats[c.beat];
   const tm = score.tracks[c.track];
+  const staffM = tm?.staves[c.staff];
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -99,6 +100,24 @@ export function InspectorPanel() {
             </select>
           </label>
         </div>
+        {staffM && staffM.clef !== 'neutral' && (
+          <label>
+            <span className="label">Clé (portée courante)</span>
+            <select
+              className="field"
+              value={clefAt(staffM, c.bar)}
+              aria-label="Changement de clé"
+              onChange={(e) => { const [a, b] = span(); edit('Changement de clé', (d) => ops.setClefChange(d, c.track, c.staff, a, b, e.target.value as Clef)); }}
+            >
+              <option value="treble">Clé de Sol</option>
+              <option value="treble8vb">Clé de Sol 8vb</option>
+              <option value="treble8va">Clé de Sol 8va</option>
+              <option value="bass">Clé de Fa</option>
+              <option value="alto">Clé d’Ut 3e ligne (alto)</option>
+              <option value="tenor">Clé d’Ut 4e ligne (ténor)</option>
+            </select>
+          </label>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={!!m.pickup} onChange={(e) => edit('Anacrouse', (d) => ops.patchMeasure(d, c.bar, { pickup: e.target.checked }))} />
           Mesure d’anacrouse (levée)

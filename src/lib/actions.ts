@@ -202,7 +202,8 @@ function referencePitch(): number {
   const { score } = S();
   const c = caret();
   const tm = score.tracks[c.track];
-  const clef: Clef = tm.staves[c.staff]?.clef ?? 'treble';
+  const sf = tm.staves[c.staff];
+  const clef: Clef = sf ? ops.clefAt(sf, c.bar) : 'treble';
   const def = clef === 'bass' ? 48 : clef === 'alto' ? 60 : clef === 'treble8vb' ? 55 : clef === 'treble8va' ? 79 : 67;
   // dernière note à gauche du curseur
   for (let bi = c.bar; bi >= Math.max(0, c.bar - 3); bi--) {

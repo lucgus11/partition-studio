@@ -6,7 +6,8 @@ import { getInstrument } from './instruments';
 import { emptyBar, makeMeasure, makeRest, makeTrack } from './factory';
 import { transposeKey } from './pitch';
 import { beatTicks, decompose, durTicks, largestFit, measureTicks, uid } from './timing';
-import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NoteM, Ornament, Ottava, ScoreM, Spell, StaffM, TrackM } from './types';
+import { NAV_TARGETS } from './types';
+import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NavMark, NoteM, Ornament, Ottava, ScoreM, Spell, StaffM, TrackM } from './types';
 
 // ───────────────────────── Utilitaires de lecture ─────────────────────────
 
@@ -572,6 +573,19 @@ export function patchMeasure(s: ScoreM, bar: number, patch: Partial<MeasureM>): 
 }
 
 /** Reprises : le début ne peut être que sur une mesure, la fin porte le nombre de passages. */
+/** Ajoute / retire un repère de navigation ; un seul saut (D.C., D.S., To Coda…) par mesure. */
+export function toggleNav(s: ScoreM, bar: number, mark: NavMark): void {
+  const m = s.measures[bar];
+  if (!m) return;
+  const cur = m.nav ?? [];
+  let next: NavMark[];
+  if (cur.includes(mark)) next = cur.filter((x) => x !== mark);
+  else if (NAV_TARGETS.includes(mark)) next = [...cur, mark];
+  else next = [...cur.filter((x) => NAV_TARGETS.includes(x)), mark];
+  if (next.length) m.nav = next;
+  else delete m.nav;
+}
+
 export function toggleRepeatStart(s: ScoreM, bar: number): void {
   const m = s.measures[bar];
   if (m.repeatStart) delete m.repeatStart;

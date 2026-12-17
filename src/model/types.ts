@@ -86,6 +86,23 @@ export interface TrackM {
   color?: string;
 }
 
+/** Repères de navigation : cibles (segno, coda, fine) et sauts (D.C., D.S., To Coda). */
+export type NavMark = 'segno' | 'coda' | 'fine' | 'toCoda' | 'dc' | 'dcFine' | 'dcCoda' | 'ds' | 'dsFine' | 'dsCoda';
+
+export const NAV_TARGETS: NavMark[] = ['segno', 'coda', 'fine'];
+export const NAV_LABEL: Record<NavMark, string> = {
+  segno: 'Segno',
+  coda: 'Coda',
+  fine: 'Fine',
+  toCoda: 'To Coda',
+  dc: 'D.C.',
+  dcFine: 'D.C. al Fine',
+  dcCoda: 'D.C. al Coda',
+  ds: 'D.S.',
+  dsFine: 'D.S. al Fine',
+  dsCoda: 'D.S. al Coda',
+};
+
 export interface MeasureM {
   id: string;
   num: number;
@@ -99,6 +116,8 @@ export interface MeasureM {
   /** Numéros des maisons (1re/2e fois…). */
   endings?: number[];
   section?: string;
+  /** Segno, coda, fine, D.C., D.S.… affichés au-dessus de la mesure et respectés à la lecture. */
+  nav?: NavMark[];
   tempo?: number;
   barline?: BarlineStyle;
   /** Mesure d'anacrouse (levée). */

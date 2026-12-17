@@ -1,10 +1,10 @@
 import * as ort from 'onnxruntime-web/wasm'
 import { decode, encode, type Token } from './decode'
 import { loadModel } from './models'
-import { deskew, detectStaves, groupSystems, normalize, skewAngle, toModelInput, type Box, type Gray, type StavesPerSystem } from './staves'
+import { deskew, detectBars, detectStaves, groupSystems, normalize, skewAngle, toModelInput, type Box, type Staff, type Gray, type StavesPerSystem } from './staves'
 
 export interface Request { page: Gray; per: StavesPerSystem }
-export interface SystemResult { box: Box; staves: number; tokens: Token[] }
+export interface SystemResult { box: Box; staves: number; tokens: Token[]; geom: Staff[]; bars: number[] }
 export type Response =
   | { type: 'status'; text: string; ratio?: number }
   | { type: 'page'; page: Gray; systems: SystemResult[] }
@@ -58,7 +58,7 @@ onmessage = async (event: MessageEvent<Request>) => {
         const tokens = await decode(ort, decoder, contexts[i]!, (n) =>
           send({ type: 'status', text: `${text} (${n} symboles)`, ratio: i / systems.length }),
         )
-        results.push({ box: system.box, staves: system.staves.length, tokens })
+        results.push({ box: system.box, staves: system.staves.length, tokens, geom: system.staves, bars: detectBars(straight, system) })
       }
       await decoder.release()
     }

@@ -5,10 +5,14 @@ import type { Token } from './decode';
 import { openPdf } from './pdf';
 import { parsePages } from './pdfPages';
 import { tokensToScore, type OmrScoreResult } from './toScore';
+import { ocrPage, stopOcr } from './ocr';
+import type { TextLine } from './text';
+import { analyseText, usable, type PageText, type SysGeom, type TextOptions } from './text';
 
 export interface OmrOptions {
   pages: string;
   per: StavesPerSystem;
+  text: TextOptions;
   onStatus: (text: string, ratio?: number) => void;
   signal?: AbortSignal;
 }
@@ -34,7 +38,7 @@ export async function omrImport(file: File, o: OmrOptions): Promise<OmrScoreResu
   const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
   let pdf: Awaited<ReturnType<typeof openPdf>> | undefined;
   const readPage = (page: Gray) =>
-    new Promise<{ systems: SystemResult[] }>((resolve, reject) => {
+    new Promise<{ page: Gray; systems: SystemResult[] }>((resolve, reject) => {
       o.signal?.addEventListener('abort', () => reject(new Error('Lecture annulée.')), { once: true });
       worker.onerror = (e) => reject(new Error(e.message || 'Le moteur de reconnaissance s’est arrêté (mémoire insuffisante ?).'));
       worker.onmessage = ({ data }: MessageEvent<Response>) => {
@@ -46,23 +50,39 @@ export async function omrImport(file: File, o: OmrOptions): Promise<OmrScoreResu
     });
   try {
     const all: Token[][] = [];
+    const geoms: SysGeom[] = [];
+    const pageTexts: PageText[] = [];
+    const wantText = o.text.credits || o.text.tempo || o.text.chords || o.text.marks;
+    const wantAllPages = o.text.tempo || o.text.chords || o.text.marks;
+    const handle = async (idx: number, gray: Gray, native: (() => Promise<TextLine[]>) | null) => {
+      const r = await readPage(gray);
+      for (const sys of r.systems) {
+        all.push(sys.tokens);
+        geoms.push({ page: idx, box: sys.box, staves: sys.geom, bars: sys.bars });
+      }
+      if (wantText && (wantAllPages || pageTexts.length === 0)) {
+        let lines = native ? (await native()).filter(usable) : [];
+        if (lines.length < 3) lines = await ocrPage(r.page, r.systems.flatMap((x) => x.geom), (t) => o.onStatus(t));
+        pageTexts.push({ page: idx, width: r.page.width, height: r.page.height, lines });
+      }
+    };
     if (isPdf) {
       o.onStatus('Ouverture du PDF…');
       pdf = await openPdf(await file.arrayBuffer());
       for (const n of parsePages(o.pages, pdf.pages)) {
         o.onStatus(`Affichage de la page ${n}…`);
-        const r = await readPage(await pdf.render(n));
-        for (const s of r.systems) all.push(s.tokens);
+        await handle(n, await pdf.render(n), () => pdf!.text(n));
       }
     } else {
       o.onStatus('Ouverture de l’image…');
-      const r = await readPage(await imageToGray(file));
-      for (const s of r.systems) all.push(s.tokens);
+      await handle(1, await imageToGray(file), null);
     }
     if (!all.length) throw new Error('Aucune portée trouvée. Essaie un scan plus net ou d’autres pages.');
-    return tokensToScore(all, file.name.replace(/\.[^.]+$/, ''));
+    const analysis = wantText ? analyseText(pageTexts, geoms, o.text) : { meta: {}, placed: [] };
+    return tokensToScore(all, file.name.replace(/\.[^.]+$/, ''), { geoms, analysis });
   } finally {
     await pdf?.close();
+    await stopOcr();
     worker.terminate();
   }
 }

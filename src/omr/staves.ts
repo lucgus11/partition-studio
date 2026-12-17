@@ -197,3 +197,50 @@ export function toModelInput(img: Gray, box: Box): Float32Array {
   }
   return out
 }
+
+/** Abscisses des barres de mesure internes d'un système (traits verticaux sur toute la hauteur des portées). */
+export function detectBars(img: Gray, sys: System): number[] {
+  const { width: W, data } = img;
+  const first = sys.staves[0]!;
+  const last = sys.staves.at(-1)!;
+  const u = first.unit;
+  const left = Math.min(...sys.staves.map((s) => s.left));
+  const right = Math.max(...sys.staves.map((s) => s.right));
+  const y0 = Math.round(first.top);
+  const y1 = Math.round(last.bottom);
+  const cols: number[] = [];
+  for (let x = Math.round(left + 1.5 * u); x < right - u; x++) {
+    let dark = 0;
+    // On exige le trait sur la hauteur de chaque portée (et entre elles pour un grand système).
+    let ok = true;
+    for (const st of sys.staves) {
+      let d = 0;
+      for (let y = Math.round(st.top); y <= Math.round(st.bottom); y++) if (data[y * W + x]! < DARK || data[y * W + x + 1]! < DARK) d++;
+      if (d < (st.bottom - st.top) * 0.95) { ok = false; break; }
+      dark += d;
+    }
+    if (ok && sys.staves.length > 1) {
+      for (let k = 0; k + 1 < sys.staves.length && ok; k++) {
+        const a = sys.staves[k]!;
+        const b = sys.staves[k + 1]!;
+        let d = 0;
+        for (let y = Math.round(a.bottom); y < Math.round(b.top); y++) if (data[y * W + x]! < DARK || data[y * W + x + 1]! < DARK) d++;
+        if (d < (b.top - a.bottom) * 0.9) ok = false;
+      }
+    }
+    if (ok && y1 > y0) cols.push(x);
+  }
+  // Regroupe les colonnes voisines (barre fine + épaisse des reprises et barres doubles)
+  const bars: number[] = [];
+  let start = -1;
+  let prev = -10;
+  for (const x of [...cols, 1e9]) {
+    if (start >= 0 && x - prev > 1.6 * u) {
+      bars.push((start + prev) / 2);
+      start = -1;
+    }
+    if (x < 1e9 && start < 0) start = x;
+    prev = x;
+  }
+  return bars;
+}

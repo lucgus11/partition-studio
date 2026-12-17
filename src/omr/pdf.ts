@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Gray } from './staves'
+import type { TextLine } from './text'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -29,6 +30,21 @@ export async function openPdf(data: ArrayBuffer) {
         data[i] = (rgba[4 * i]! * 299 + rgba[4 * i + 1]! * 587 + rgba[4 * i + 2]! * 114) / 1000
       page.cleanup()
       return { data, width: canvas.width, height: canvas.height }
+    },
+    /** Texte natif de la page (PDF numérique), en pixels de la page rendue. */
+    async text(n: number): Promise<TextLine[]> {
+      const page = await doc.getPage(n)
+      const viewport = page.getViewport({ scale: PAGE_WIDTH / page.getViewport({ scale: 1 }).width })
+      const content = await page.getTextContent()
+      const out: TextLine[] = []
+      for (const it of content.items) {
+        if (!('str' in it) || !it.str.trim()) continue
+        const m = pdfjs.Util.transform(viewport.transform, it.transform)
+        const h = Math.hypot(m[2]!, m[3]!)
+        out.push({ text: it.str, x: m[4]!, y: m[5]! - h * 0.3, w: it.width * viewport.scale, h })
+      }
+      page.cleanup()
+      return out
     },
     close: () => doc.loadingTask.destroy(),
   }

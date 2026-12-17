@@ -4,10 +4,11 @@
  */
 import { makeMeasure, makeTrack } from '../model/factory';
 import { refit } from '../model/ops';
-import { TPQ, decompose, measureTicks, uid } from '../model/timing';
+import { TPQ, beatTicks, decompose, measureTicks, uid } from '../model/timing';
 import type { BarM, BeatM, Dur, MeasureM, ScoreM } from '../model/types';
 import type { Token } from './decode';
 import { toMeasures, type Measure, type Note } from './measures';
+import type { SysGeom, TextAnalysis } from './text';
 
 /** Durées de n-olets reconnues (en ticks) → valeur écrite. */
 const TRIPLETS = new Map<number, Dur>([[160, 16], [320, 8], [640, 4], [1280, 2]]);
@@ -88,7 +89,7 @@ function guessSignature(systems: Token[][], typical: number): [number, number] {
 
 export interface OmrScoreResult { score: ScoreM; warnings: string[] }
 
-export function tokensToScore(systems: Token[][], title: string): OmrScoreResult {
+export function tokensToScore(systems: Token[][], title: string, text?: { geoms: SysGeom[]; analysis: TextAnalysis }): OmrScoreResult {
   const warnings: string[] = [];
   const measures = toMeasures(systems);
   if (!measures.length) throw new Error('Aucune note reconnue.');
@@ -112,10 +113,85 @@ export function tokensToScore(systems: Token[][], title: string): OmrScoreResult
       track.staves[st]!.bars[i] = buildBar(notes, full);
     }
   });
+  const result: ScoreM = { version: 1, title, subtitle: '', composer: '', lyricist: '', arranger: '', copyright: '', tempo: 100, measures: ms, tracks: [track] };
+  if (text) warnings.push(...applyText(result, measures, text.geoms, text.analysis));
   if (measures.some((m) => m.volta)) warnings.push('Les maisons 1/2 (voltas) ne sont pas converties.');
   warnings.push('Reconnaissance automatique : vérifie et corrige les notes, rythmes et altérations.');
-  return {
-    warnings,
-    score: { version: 1, title, subtitle: '', composer: '', lyricist: '', arranger: '', copyright: '', tempo: 100, measures: ms, tracks: [track] },
+  return { warnings, score: result };
+}
+
+/** Rattache titre, crédits, tempo, accords et indications aux mesures d'après leur position sur la page. */
+export function applyText(score: ScoreM, measures: Measure[], geoms: SysGeom[], a: TextAnalysis): string[] {
+  const notes: string[] = [];
+  const m = a.meta;
+  if (m.title) score.title = m.title;
+  if (m.subtitle) score.subtitle = m.subtitle;
+  if (m.composer) score.composer = m.composer;
+  if (m.lyricist) score.lyricist = m.lyricist;
+  if (m.arranger) score.arranger = m.arranger;
+  if (m.copyright) score.copyright = m.copyright;
+
+  const bySys = new Map<number, number[]>();
+  measures.forEach((me, i) => bySys.set(me.system, [...(bySys.get(me.system) ?? []), i]));
+  const edgesOf = (si: number): number[] | null => {
+    const g = geoms[si];
+    const list = bySys.get(si);
+    if (!g || !list?.length) return null;
+    const u = g.staves[0]!.unit;
+    const left = Math.min(...g.staves.map((s) => s.left));
+    const right = Math.max(...g.staves.map((s) => s.right));
+    const inner = g.bars.filter((x) => x > left + 1.5 * u && x < right - 1.5 * u);
+    if (inner.length === list.length - 1) return [left, ...inner, right];
+    return Array.from({ length: list.length + 1 }, (_, k) => left + ((right - left) * k) / list.length);
   };
+  const locate = (si: number, x: number): { bar: number; frac: number } | null => {
+    const e = edgesOf(si);
+    const list = bySys.get(si);
+    if (!e || !list) return null;
+    let k = 0;
+    while (k < list.length - 1 && x >= e[k + 1]!) k++;
+    const frac = Math.max(0, Math.min(0.999, (x - e[k]!) / (e[k + 1]! - e[k]!)));
+    return { bar: list[k]!, frac };
+  };
+  const beatAt = (bar: number, frac: number, free: (b: BeatM) => boolean): BeatM | null => {
+    const beats = score.tracks[0]!.staves[0]!.bars[bar]?.beats ?? [];
+    const target = frac * measureTicks(score.measures[bar]!.num, score.measures[bar]!.den);
+    let pos = 0;
+    let best: BeatM | null = null;
+    let bestD = Infinity;
+    for (const b of beats) {
+      const d = Math.abs(pos - target) - (b.rest ? 0 : 1);
+      if (free(b) && d < bestD) { best = b; bestD = d; }
+      pos += beatTicks(b);
+    }
+    return best;
+  };
+
+  let tempoSet = false;
+  let chords = 0;
+  for (const p of a.placed.sort((x, y) => x.sys - y.sys || x.x - y.x)) {
+    const at = locate(p.sys, p.x);
+    if (!at) continue;
+    const me = score.measures[at.bar]!;
+    if (p.kind === 'chord') {
+      const b = beatAt(at.bar, at.frac, (bt) => !bt.chord);
+      if (b) { b.chord = p.value; chords++; }
+    } else if (p.kind === 'tempo') {
+      if (p.bpm && !tempoSet && at.bar === 0) { score.tempo = p.bpm; tempoSet = true; }
+      else if (p.bpm) me.tempo = p.bpm;
+      if (p.word) {
+        const b = beatAt(at.bar, at.frac, (bt) => !bt.text);
+        if (b) b.text = p.word;
+      }
+    } else if (p.kind === 'text') {
+      const b = beatAt(at.bar, at.frac, (bt) => !bt.text);
+      if (b) b.text = p.value;
+    } else if (p.kind === 'nav') {
+      me.nav = [...new Set([...(me.nav ?? []), p.value])];
+    } else if (p.kind === 'section') {
+      me.section = p.value;
+    }
+  }
+  if (chords) notes.push(`${chords} accords reconnus : leur place exacte est approximative, à vérifier.`);
+  return notes;
 }

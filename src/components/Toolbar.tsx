@@ -37,6 +37,7 @@ export function Toolbar() {
         items={[
           { label: 'Nouvelle partition…', onClick: () => s.set({ dialog: 'new' }) },
           { label: 'Ouvrir…', hint: 'Ctrl+O', onClick: () => A.pickFile() },
+          { label: 'Importer un PDF / scan (OMR)…', onClick: () => s.set({ dialog: 'omr' }) },
           { label: 'Enregistrer (.json)', hint: 'Ctrl+S', onClick: A.saveJson },
           { sep: true, label: '', onClick: () => {} },
           { label: 'Mise en page et affichage…', onClick: () => s.set({ dialog: 'layout' }) },

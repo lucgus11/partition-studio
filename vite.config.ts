@@ -9,6 +9,12 @@ const omrAssets = (): Plugin => ({
   name: 'omr-assets',
   buildStart() {
     for (const dir of ['wasm', 'standard_fonts', 'cmaps']) cpSync(`node_modules/pdfjs-dist/${dir}`, `public/pdfjs/${dir}`, { recursive: true });
+    mkdirSync('public/ocr', { recursive: true });
+    mkdirSync('public/tessdata', { recursive: true });
+    cpSync('node_modules/tesseract.js/dist/worker.min.js', 'public/ocr/worker.min.js');
+    for (const f of ['tesseract-core-simd-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm', 'tesseract-core-lstm.wasm.js', 'tesseract-core-lstm.wasm'])
+      cpSync(`node_modules/tesseract.js-core/${f}`, `public/ocr/${f}`);
+    for (const l of ['fra', 'eng']) cpSync(`node_modules/@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`, `public/tessdata/${l}.traineddata.gz`);
     mkdirSync('public/ort', { recursive: true });
     for (const ext of ['mjs', 'wasm']) cpSync(`node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.${ext}`, `public/ort/ort-wasm-simd-threaded.${ext}`);
   },
@@ -55,11 +61,11 @@ export default defineConfig({
         // La SoundFont (~1,3 Mo) et les polices doivent fonctionner hors-ligne.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,sf2}'],
-        globIgnores: ['ort/**', 'pdfjs/**', 'models/**', 'assets/ort-wasm*'],
+        globIgnores: ['ort/**', 'pdfjs/**', 'ocr/**', 'tessdata/**', 'models/**', 'assets/ort-wasm*'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/(models|ort|pdfjs)\//],
+        navigateFallbackDenylist: [/^\/(models|ort|pdfjs|ocr|tessdata)\//],
         runtimeCaching: [
-          { urlPattern: /\/(ort|pdfjs)\//, handler: 'CacheFirst', options: { cacheName: 'omr-runtime', expiration: { maxEntries: 80 } } },
+          { urlPattern: /\/(ort|pdfjs|ocr|tessdata)\//, handler: 'CacheFirst', options: { cacheName: 'omr-runtime', expiration: { maxEntries: 80 } } },
         ],
       },
     }),

@@ -15,12 +15,15 @@
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
     "@coderline/alphatab": "^1.9.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
     "immer": "^11.2.13",
     "jszip": "^3.10.2",
     "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "tesseract.js": "^6.0.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

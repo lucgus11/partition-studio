@@ -106,3 +106,9 @@ Le modèle est la source de vérité ; AlphaTab ne sert qu'au rendu et à la lec
 - Les modèles (~100 Mo) sont téléchargés au **build** par `scripts/fetch-models.mjs` (releases de homr, empreinte vérifiée) dans `public/models` (ignoré par git), puis gardés dans le cache du navigateur au premier import.
 - Reconnus : notes, silences, durées, triolets, liaisons de prolongation, armure, chiffrage, reprises simples. Non convertis : nuances, paroles, voltas, D.C./D.S., 2e voix. Partitions imprimées seulement ; toujours relire le résultat.
 - **Licences** : homr est sous AGPL-3.0 et ses poids de modèle sous CC BY-SA 4.0. Ce projet embarquant du code porté de homr, le distribuer implique de le publier sous AGPL-3.0 (texte dans `LICENSE-AGPL-3.0.txt`) avec son code source accessible.
+
+### Reconnaissance du texte (optionnelle)
+Le dialogue d'import propose de reconnaître : titre / compositeur / arrangeur / copyright, tempo (♩ = 120, Allegro…), accords (Am, G7…), indications écrites et repères (rit., D.C., Fine, Coda, lettres de section). Les **paroles ne sont jamais reconnues** (le texte sous les portées est ignoré).
+- PDF numérique : le texte est lu directement avec pdf.js. Scan ou photo : OCR [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, français + anglais, ~4 Mo, téléchargé une fois).
+- Les éléments sont rattachés aux mesures d'après leur position (barres de mesure détectées sur l'image) ; les accords sont placés au temps le plus proche, de façon approximative.
+- Les fichiers de l'OCR et de pdf.js sont copiés dans `public/` au build (`ocr/`, `tessdata/`, `pdfjs/`, `ort/`, ignorés par git).

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { beatRect, hitTest, masterBarRects, type Hit, type Rect } from '../engine/geometry';
 import { host } from '../engine/host';
 import { drumName } from '../model/instruments';
-import { normRange } from '../model/ops';
+import { clefAt, normRange } from '../model/ops';
 import type { Caret } from '../model/types';
 import { noteName, pitchFromStep, topLineStep } from '../model/pitch';
 import { drumFromHalf, insertNote, selectBar, selectCaret } from '../lib/actions';
@@ -26,7 +26,7 @@ function pitchFor(hit: Hit): { midi: number; spell?: 'sharp' | 'flat' | 'natural
     return { midi, label: drumName(midi), valid: true };
   }
   const key = st.score.measures[hit.bar].key;
-  const step = topLineStep(staff.clef) - hit.half;
+  const step = topLineStep(clefAt(staff, hit.bar)) - hit.half;
   const p = pitchFromStep(step, key, st.input.acc);
   // sous une ligne d'octave, la hauteur sonore est décalée par rapport à la position écrite
   const ot = (hit.voice === 1 ? staff.bars2 : staff.bars)?.[hit.bar]?.beats[hit.beat]?.ottava;

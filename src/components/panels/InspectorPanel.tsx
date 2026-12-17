@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as ops from '../../model/ops';
 import { clefAt, getBar } from '../../model/ops';
 import { keyLabel, noteName } from '../../model/pitch';
-import type { BarlineStyle, Clef } from '../../model/types';
+import { NAV_LABEL, type BarlineStyle, type Clef, type NavMark } from '../../model/types';
 import * as A from '../../lib/actions';
 import { clampCaret, useStore } from '../../store/useStore';
 
@@ -138,6 +138,20 @@ export function InspectorPanel() {
         <div className="flex flex-wrap gap-2">
           <button className={`btn text-xs ${m.repeatStart ? 'btn-on' : ''}`} onClick={() => edit('Début de reprise', (d) => ops.toggleRepeatStart(d, c.bar))}>|: Début de reprise</button>
           <button className={`btn text-xs ${m.repeatEnd ? 'btn-on' : ''}`} onClick={() => edit('Fin de reprise', (d) => ops.toggleRepeatEnd(d, c.bar, 2))}>:| Fin de reprise</button>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="label">Navigation (coda, D.C., fine…)</span>
+          <div className="flex flex-wrap gap-1.5">
+            {(['segno', 'coda', 'fine'] as NavMark[]).map((k) => (
+              <button key={k} className={`btn px-2 py-1 text-xs ${m.nav?.includes(k) ? 'btn-on' : ''}`} onClick={() => edit('Repère', (d) => ops.toggleNav(d, c.bar, k))}>{NAV_LABEL[k]}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['toCoda', 'dc', 'dcFine', 'dcCoda', 'ds', 'dsFine', 'dsCoda'] as NavMark[]).map((k) => (
+              <button key={k} className={`btn px-2 py-1 text-xs ${m.nav?.includes(k) ? 'btn-on' : ''}`} onClick={() => edit('Saut', (d) => ops.toggleNav(d, c.bar, k))}>{NAV_LABEL[k]}</button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">Placez « Segno », « Coda » ou « Fine » sur la mesure cible, et le saut (D.C., D.S., To Coda) sur la mesure où il doit s’exécuter. La lecture les respecte.</p>
         </div>
         {m.repeatEnd ? (
           <label className="flex items-center gap-2 text-sm">

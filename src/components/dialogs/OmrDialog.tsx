@@ -8,6 +8,7 @@ export function OmrDialog({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState('');
   const [per, setPer] = useState<'auto' | '1' | '2'>('auto');
+  const [txt, setTxt] = useState({ credits: true, tempo: true, chords: true, marks: true });
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [ratio, setRatio] = useState<number | undefined>();
@@ -23,6 +24,7 @@ export function OmrDialog({ onClose }: { onClose: () => void }) {
     try {
       const res = await omrImport(file, {
         pages,
+        text: txt,
         per: per === 'auto' ? 'auto' : (Number(per) as 1 | 2),
         signal: abort.current.signal,
         onStatus: (t, r) => { setStatus(t); setRatio(r); },
@@ -62,7 +64,22 @@ export function OmrDialog({ onClose }: { onClose: () => void }) {
             <option value="1">1 (une seule portée : mélodie, instrument seul)</option>
           </select>
         </label>
-        <p className="text-xs text-slate-500">Le résultat est une piste à deux portées (clés de Sol et de Fa) que tu peux ensuite renommer ou changer d'instrument. Les nuances, paroles et reprises complexes ne sont pas reconnues.</p>
+        <fieldset className="rounded-lg border border-slate-300 p-2 dark:border-slate-700" disabled={busy}>
+          <legend className="px-1 font-medium">Texte à reconnaître</legend>
+          {([
+            ['credits', 'Titre, compositeur, arrangeur, copyright'],
+            ['tempo', 'Tempo (♩ = 120, Allegro…)'],
+            ['chords', 'Accords (Am, G7…)'],
+            ['marks', 'Indications écrites et repères (rit., D.C., Fine, Coda, sections A B C…)'],
+          ] as const).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-2 py-0.5">
+              <input type="checkbox" checked={txt[k]} onChange={(e) => setTxt({ ...txt, [k]: e.target.checked })} />
+              <span>{label}</span>
+            </label>
+          ))}
+          <p className="mt-1 text-xs text-slate-500">Les paroles ne sont jamais reconnues : le texte sous les portées est ignoré. Pour un scan ou une photo, un moteur de lecture de texte (~4 Mo) est téléchargé une seule fois ; un PDF numérique est lu directement.</p>
+        </fieldset>
+        <p className="text-xs text-slate-500">Le résultat est une piste à deux portées (clés de Sol et de Fa) que tu peux ensuite renommer ou changer d'instrument. Les nuances, paroles et reprises complexes ne sont pas reconnues ; les accords sont placés approximativement.</p>
         {busy && (
           <div aria-live="polite">
             <div>{status}</div>

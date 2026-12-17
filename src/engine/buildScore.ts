@@ -7,7 +7,7 @@ import { getInstrument } from '../model/instruments';
 import { clefAt } from '../model/ops';
 import { upperNeighbour } from '../model/pitch';
 import { beatTicks } from '../model/timing';
-import type { BarlineStyle, BeatM, Clef, DynamicMark, ScoreM, TrackM } from '../model/types';
+import type { BarlineStyle, BeatM, Clef, DynamicMark, NavMark, ScoreM, TrackM } from '../model/types';
 
 const M = at.model;
 
@@ -141,6 +141,9 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
       let mask = 0;
       for (const e of me.endings) if (e >= 1 && e <= 8) mask |= 1 << (e - 1);
       mb.alternateEndings = mask;
+    }
+    if (me.nav?.length) {
+      mb.directions = new Set(me.nav.map((n) => NAV_TO_ALPHA[n]));
     }
     if (me.section) {
       const sec = new M.Section();
@@ -370,6 +373,19 @@ export function buildAlphaScore(m: ScoreM, settings: at.Settings): BuiltScore {
   score.finish(settings);
   return { score, trackCount: m.tracks.length };
 }
+
+export const NAV_TO_ALPHA: Record<NavMark, at.model.Direction> = {
+  segno: M.Direction.TargetSegno,
+  coda: M.Direction.TargetCoda,
+  fine: M.Direction.TargetFine,
+  toCoda: M.Direction.JumpDaCoda,
+  dc: M.Direction.JumpDaCapo,
+  dcFine: M.Direction.JumpDaCapoAlFine,
+  dcCoda: M.Direction.JumpDaCapoAlCoda,
+  ds: M.Direction.JumpDalSegno,
+  dsFine: M.Direction.JumpDalSegnoAlFine,
+  dsCoda: M.Direction.JumpDalSegnoAlCoda,
+};
 
 const OTTAVIA: Record<string, at.model.Ottavia> = {
   '8va': M.Ottavia._8va,

@@ -1,6 +1,6 @@
 /**
  * Convertit les mesures reconnues par homr (notes datées en noires) en partition éditable.
- * Piste « Accordéon » à deux portées : main droite = clé de Sol, main gauche = clé de Fa.
+ * Piste « Piano » à deux portées : portée du haut = clé de Sol, portée du bas = clé de Fa (renommable / changeable ensuite).
  */
 import { makeMeasure, makeTrack } from '../model/factory';
 import { refit } from '../model/ops';
@@ -104,7 +104,7 @@ export function tokensToScore(systems: Token[][], title: string): OmrScoreResult
     if (i === 0 && m.length < typical * 0.8 && m.length > 0) mm.pickup = true;
     return mm;
   });
-  const track = makeTrack('accordion', ms);
+  const track = makeTrack('piano', ms);
   measures.forEach((m, i) => {
     const shift = i === 0 && ms[0]!.pickup ? typical - m.length : 0;
     for (const [hand, st] of [['right', 0], ['left', 1]] as const) {

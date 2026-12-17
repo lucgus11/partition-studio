@@ -247,6 +247,24 @@ export function convertAlphaScore(src: at.model.Score): ImportResult {
       let clef = clefSrc.bars[0] ? CLEF_BACK[clefSrc.bars[0].clef] ?? 'treble' : 'treble';
       if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8vb) clef = 'treble8vb';
       if (clef === 'treble' && clefSrc.bars[0]?.clefOttava === M.Ottavia._8va) clef = 'treble8va';
+      if (!isPerc) {
+        // changements de clé en cours de morceau
+        const clefOf = (b: at.model.Bar | undefined): Clef => {
+          let c: Clef = (b && CLEF_BACK[b.clef]) ?? 'treble';
+          if (c === 'treble' && b?.clefOttava === M.Ottavia._8vb) c = 'treble8vb';
+          if (c === 'treble' && b?.clefOttava === M.Ottavia._8va) c = 'treble8va';
+          return c;
+        };
+        let eff = clef;
+        bars.forEach((bm, bi) => {
+          if (bi === 0 || !clefSrc.bars[bi]) return;
+          const c = clefOf(clefSrc.bars[bi]);
+          if (c !== eff) {
+            bm.clef = c;
+            eff = c;
+          }
+        });
+      }
       staves.push({ clef: isPerc ? 'neutral' : clef, bars, ...(bars2 ? { bars2 } : {}) });
     });
 

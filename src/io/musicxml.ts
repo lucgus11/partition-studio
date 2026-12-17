@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { assignStrings } from '../engine/buildScore';
 import { getInstrument } from '../model/instruments';
 import { spellNote, topLineStep, LETTERS } from '../model/pitch';
+import * as ops from '../model/ops';
 import { beatStarts } from '../model/ops';
 import { beatTicks, measureTicks } from '../model/timing';
 import { DRUM_PIECES } from '../model/instruments';
@@ -341,6 +342,15 @@ export function toMusicXml(score: ScoreM): string {
             });
             if (isTab && t.tuning) x.push(`<staff-details number="${staffCount}">${tuningXml(t.tuning)}</staff-details>`);
           }
+          x.push('</attributes>');
+        }
+      }
+
+      if (bi > 0) {
+        const changed = ctxs.filter(({ ctx, st }) => !ctx.asTab && ops.clefAt(st, bi) !== ops.clefAt(st, bi - 1));
+        if (changed.length) {
+          x.push('<attributes>');
+          for (const { ctx, st } of changed) x.push(`<clef number="${ctx.xmlStaff}">${CLEF_XML[ops.clefAt(st, bi)]}</clef>`);
           x.push('</attributes>');
         }
       }

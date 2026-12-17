@@ -35,3 +35,29 @@ describe('ottava, ornements, clé de sol 8', () => {
     expect(xml).toContain('<clef-octave-change>-1</clef-octave-change>');
   });
 });
+
+describe('changement de clé en cours de morceau', () => {
+  it('change la clé sur une plage, rétablit ensuite, exporte et construit', async () => {
+    const { setClefChange, clefAt } = await import('../src/model/ops');
+    const s = newScore({ title: 't', instruments: ['piano'], measures: 6 });
+    const st = s.tracks[0].staves[0];
+    setClefChange(s, 0, 0, 2, 3, 'bass');
+    expect([0, 1, 2, 3, 4, 5].map((i) => clefAt(st, i))).toEqual(['treble', 'treble', 'bass', 'bass', 'treble', 'treble']);
+    expect(st.bars[2].clef).toBe('bass');
+    expect(st.bars[3].clef).toBeUndefined(); // pas de répétition inutile
+    expect(st.bars[4].clef).toBe('treble');
+    const { score } = buildAlphaScore(s, new at.Settings());
+    const bars = score.tracks[0].staves[0].bars;
+    expect(bars[1].clef).toBe(at.model.Clef.G2);
+    expect(bars[2].clef).toBe(at.model.Clef.F4);
+    expect(bars[4].clef).toBe(at.model.Clef.G2);
+    expect(toMusicXml(s)).toContain('<sign>F</sign>');
+    // jusqu'à la fin, depuis la mesure 1 : plus de rétablissement
+    setClefChange(s, 0, 0, 4, 5, 'alto');
+    expect(clefAt(st, 5)).toBe('alto');
+    // sur la 1re mesure : c'est la clé de la portée
+    setClefChange(s, 0, 0, 0, 5, 'bass');
+    expect(st.clef).toBe('bass');
+    expect(st.bars.every((b, i) => i === 0 || !b.clef)).toBe(true);
+  });
+});

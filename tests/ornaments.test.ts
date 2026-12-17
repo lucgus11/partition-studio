@@ -61,3 +61,25 @@ describe('changement de clé en cours de morceau', () => {
     expect(st.bars.every((b, i) => i === 0 || !b.clef)).toBe(true);
   });
 });
+
+describe('navigation (coda, D.C., fine…)', () => {
+  it('bascule, construit, exporte et se réimporte', async () => {
+    const { toggleNav } = await import('../src/model/ops');
+    const s = newScore({ title: 't', instruments: ['piano'], measures: 4 });
+    toggleNav(s, 2, 'fine');
+    toggleNav(s, 3, 'dc');
+    toggleNav(s, 3, 'dsFine'); // un seul saut par mesure : remplace D.C.
+    expect(s.measures[3].nav).toEqual(['dsFine']);
+    toggleNav(s, 3, 'dcFine');
+    const { score } = buildAlphaScore(s, new at.Settings());
+    expect(score.masterBars[2].directions!.has(at.model.Direction.TargetFine)).toBe(true);
+    expect(score.masterBars[3].directions!.has(at.model.Direction.JumpDaCapoAlFine)).toBe(true);
+    const xml = toMusicXml(s);
+    expect(xml).toContain('fine="yes"');
+    expect(xml).toContain('dacapo="yes"');
+    const { convertAlphaScore } = await import('../src/io/importAlpha');
+    const back = convertAlphaScore(score).score;
+    expect(back.measures[2].nav).toEqual(['fine']);
+    expect(back.measures[3].nav).toEqual(['dcFine']);
+  });
+});

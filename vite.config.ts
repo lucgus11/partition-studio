@@ -1,11 +1,23 @@
-import { defineConfig } from 'vite';
+import { cpSync, mkdirSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { alphaTab } from '@coderline/alphatab-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** Copie les ressources de l'OMR (pdf.js et ONNX Runtime) dans public/ : chargées à la demande, hors précache. */
+const omrAssets = (): Plugin => ({
+  name: 'omr-assets',
+  buildStart() {
+    for (const dir of ['wasm', 'standard_fonts', 'cmaps']) cpSync(`node_modules/pdfjs-dist/${dir}`, `public/pdfjs/${dir}`, { recursive: true });
+    mkdirSync('public/ort', { recursive: true });
+    for (const ext of ['mjs', 'wasm']) cpSync(`node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.${ext}`, `public/ort/ort-wasm-simd-threaded.${ext}`);
+  },
+});
+
 export default defineConfig({
   plugins: [
     react(),
+    omrAssets(),
     // Copie les polices (Bravura) et la SoundFont, configure workers + AudioWorklet.
     alphaTab(),
     VitePWA({
@@ -43,7 +55,12 @@ export default defineConfig({
         // La SoundFont (~1,3 Mo) et les polices doivent fonctionner hors-ligne.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,sf2}'],
+        globIgnores: ['ort/**', 'pdfjs/**', 'models/**', 'assets/ort-wasm*'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/(models|ort|pdfjs)\//],
+        runtimeCaching: [
+          { urlPattern: /\/(ort|pdfjs)\//, handler: 'CacheFirst', options: { cacheName: 'omr-runtime', expiration: { maxEntries: 80 } } },
+        ],
       },
     }),
   ],

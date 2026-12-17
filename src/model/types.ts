@@ -50,6 +50,8 @@ export interface BeatM {
 
 export interface BarM {
   beats: BeatM[];
+  /** Changement de clé à partir de cette mesure (valable jusqu'au prochain changement). */
+  clef?: Clef;
 }
 
 export interface StaffM {

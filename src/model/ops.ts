@@ -17,6 +17,37 @@ export function getBar(s: ScoreM, c: VoiceAddr): BarM | undefined {
   return c.voice === 1 ? st?.bars2?.[c.bar] : st?.bars[c.bar];
 }
 
+/** Clé en vigueur à la mesure `bar` (clé de la portée + changements de clé précédents). */
+export function clefAt(st: StaffM, bar: number): Clef {
+  let c = st.clef;
+  for (let i = 0; i <= bar && i < st.bars.length; i++) if (i > 0 && st.bars[i].clef) c = st.bars[i].clef!;
+  return c;
+}
+
+/**
+ * Change la clé des mesures `from`…`to` ; la clé précédente est rétablie juste après (sauf si `to` = dernière mesure).
+ * Sur la première mesure, c'est la clé de la portée qui change.
+ */
+export function setClefChange(s: ScoreM, track: number, staff: number, from: number, to: number, clef: Clef): void {
+  const st = s.tracks[track]?.staves[staff];
+  if (!st) return;
+  const n = st.bars.length;
+  to = Math.min(to, n - 1);
+  const after = to + 1 < n ? clefAt(st, to + 1) : undefined;
+  for (let i = from; i <= to; i++) {
+    if (i === 0) st.clef = clef;
+    else st.bars[i].clef = clef;
+  }
+  if (after) st.bars[to + 1].clef = after;
+  // retire les changements redondants
+  let eff = st.clef;
+  for (let i = 1; i < n; i++) {
+    const b = st.bars[i];
+    if (b.clef === eff) delete b.clef;
+    else if (b.clef) eff = b.clef;
+  }
+}
+
 /** Mesures de la voix demandée (undefined si la voix 2 n'existe pas encore). */
 export function voiceBars(st: StaffM | undefined, voice?: 0 | 1): BarM[] | undefined {
   return voice === 1 ? st?.bars2 : st?.bars;
@@ -664,7 +695,10 @@ export function changeInstrument(s: ScoreM, idx: number, instrumentId: string): 
     const clef = inst.clefs[t.staves.length];
     t.staves.push({ clef, bars: s.measures.map((m) => emptyBar(m.num, m.den)) });
   }
-  t.staves.forEach((st, i) => (st.clef = inst.clefs[i]));
+  t.staves.forEach((st, i) => {
+    st.clef = inst.clefs[i];
+    st.bars.forEach((b) => delete b.clef);
+  });
   if (inst.kind === 'drums') {
     // les notes mélodiques n'ont pas de sens sur une portée de batterie : on vide
     for (const st of t.staves) {

@@ -101,7 +101,7 @@ Le modèle est la source de vérité ; AlphaTab ne sert qu'au rendu et à la lec
 
 
 ## Import PDF / scan (OMR, dans le navigateur)
-*Fichier → Importer un PDF / scan (OMR)…* : pdf.js affiche les pages, puis le moteur [homr](https://github.com/liebharc/homr) (ONNX Runtime Web, WebAssembly) reconnaît les portées et crée une piste « Accordéon » à deux portées (clés de Sol et de Fa), modifiable ensuite comme n'importe quelle partition. Rien n'est envoyé à un serveur.
+*Fichier → Importer un PDF / scan (OMR)…* : pdf.js affiche les pages, puis le moteur [homr](https://github.com/liebharc/homr) (ONNX Runtime Web, WebAssembly) reconnaît les portées et crée une piste à deux portées (clés de Sol et de Fa, instrument Piano par défaut), modifiable ensuite comme n'importe quelle partition. Rien n'est envoyé à un serveur.
 
 - Les modèles (~100 Mo) sont téléchargés au **build** par `scripts/fetch-models.mjs` (releases de homr, empreinte vérifiée) dans `public/models` (ignoré par git), puis gardés dans le cache du navigateur au premier import.
 - Reconnus : notes, silences, durées, triolets, liaisons de prolongation, armure, chiffrage, reprises simples. Non convertis : nuances, paroles, voltas, D.C./D.S., 2e voix. Partitions imprimées seulement ; toujours relire le résultat.

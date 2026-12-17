@@ -58,11 +58,11 @@ export function OmrDialog({ onClose }: { onClose: () => void }) {
           <span className="mb-1 block font-medium">Portées par système</span>
           <select className="field w-full" value={per} disabled={busy} onChange={(e) => setPer(e.target.value as 'auto' | '1' | '2')}>
             <option value="auto">Détection automatique</option>
-            <option value="2">2 (piano, accordéon : main droite + main gauche)</option>
-            <option value="1">1 (mélodie seule)</option>
+            <option value="2">2 (grand système : piano, clavier, accordéon…)</option>
+            <option value="1">1 (une seule portée : mélodie, instrument seul)</option>
           </select>
         </label>
-        <p className="text-xs text-slate-500">Le résultat est une piste « Accordéon » à deux portées, que tu peux ensuite changer d'instrument. Les nuances, paroles et reprises complexes ne sont pas reconnues.</p>
+        <p className="text-xs text-slate-500">Le résultat est une piste à deux portées (clés de Sol et de Fa) que tu peux ensuite renommer ou changer d'instrument. Les nuances, paroles et reprises complexes ne sont pas reconnues.</p>
         {busy && (
           <div aria-live="polite">
             <div>{status}</div>

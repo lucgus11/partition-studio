@@ -39,6 +39,7 @@ L'app doit être servie en **HTTPS** (Vercel le fait) pour le service worker et 
 - Multi-pistes / multi-instruments (~40 instruments : portées, tablature guitare/basse, percussions), clés, armures, métriques.
 - Saisie souris (note fantôme), durées, points, triolets/n-olets, altérations, silences, liaisons, legato.
 - Saisie au clavier MIDI (pas à pas, accords) et monitoring (Chrome/Edge/Opera uniquement).
+- Navigation : segno, coda, fine, D.C., D.S., To Coda (respectés à la lecture).
 - Changement de clé en cours de morceau (panneau Inspecteur).
 - Deux voix par portée (Alt+1 / Alt+2), notes d'agrément (acciaccature, appoggiature), ornements, lignes d'octave (8va…), clés de sol 8va/8vb.
 - Mise en page personnalisable (mesures par ligne, espacement, noms d'instruments, numéros de mesure, éléments affichés, format de page, marges).
@@ -89,6 +90,7 @@ Le modèle est la source de vérité ; AlphaTab ne sert qu'au rendu et à la lec
 
 ## Limites connues
 
+- Navigation : segno, coda, fine, D.C., D.S., To Coda (respectés à la lecture).
 - Changement de clé en cours de morceau (panneau Inspecteur).
 - Deux voix par portée au maximum.
 - Import MIDI quantifié à la double croche, sans détection de triolets.

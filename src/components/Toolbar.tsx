@@ -63,6 +63,8 @@ export function Toolbar() {
           { label: 'Insérer après', onClick: () => A.insertMeasure('after') },
           { label: 'Ajouter à la fin', onClick: () => A.insertMeasure('end') },
           { sep: true, label: '', onClick: () => {} },
+          { label: 'Nommer les accords de la sélection…', onClick: () => s.set({ dialog: 'chords' }) },
+          { sep: true, label: '', onClick: () => {} },
           { label: 'Supprimer la sélection', danger: true, disabled: !hasSel, onClick: A.deleteMeasures },
         ]}
       />

@@ -112,3 +112,6 @@ Le dialogue d'import propose de reconnaître : titre / compositeur / arrangeur /
 - PDF numérique : le texte est lu directement avec pdf.js. Scan ou photo : OCR [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0, français + anglais, ~4 Mo, téléchargé une fois).
 - Les éléments sont rattachés aux mesures d'après leur position (barres de mesure détectées sur l'image) ; les accords sont placés au temps le plus proche, de façon approximative.
 - Les fichiers de l'OCR et de pdf.js sont copiés dans `public/` au build (`ocr/`, `tessdata/`, `pdfjs/`, `ort/`, ignorés par git).
+
+## Nommer les accords écrits
+*Mesures → Nommer les accords de la sélection…* : sélectionne des mesures sur une portée (ex. main gauche) ; chaque groupe de notes (do-mi-sol) reçoit son nom (C, Am7, G7, C/E…), en notation anglo-saxonne ou française, par temps écrit, par pulsation (arpèges) ou par mesure. Options : inclure les autres portées, n'écrire que les changements, remplacer l'existant, quintes à vide, toute la portée. « Effacer les accords » retire ceux de la sélection. Un seul « Annuler » défait l'opération.

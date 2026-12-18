@@ -55,7 +55,7 @@ interface StoreState {
   speed: number;
   showTab: boolean;
   toast: { id: number; text: string; kind: 'info' | 'error' } | null;
-  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open' | 'layout' | 'omr';
+  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open' | 'layout' | 'omr' | 'chords';
 
   edit: (label: string, fn: (draft: ScoreM) => void, selAfter?: Selection | null | 'keep' | (() => Selection | null)) => void;
   undo: () => void;

@@ -4,7 +4,8 @@
  */
 import { getInstrument } from './instruments';
 import { emptyBar, makeMeasure, makeRest, makeTrack } from './factory';
-import { transposeKey } from './pitch';
+import { spellNote, transposeKey } from './pitch';
+import { chordName, guessChord, type ChordNotation, type RootSpelling } from './chords';
 import { beatTicks, decompose, durTicks, largestFit, measureTicks, uid } from './timing';
 import { NAV_TARGETS } from './types';
 import type { BarM, BeatM, Caret, Clef, Dur, DynamicMark, MeasureM, NavMark, NoteM, Ornament, Ottava, ScoreM, Spell, StaffM, TrackM } from './types';
@@ -519,6 +520,91 @@ export function setBeatText(s: ScoreM, c: Caret, field: 'chord' | 'lyric' | 'tex
   const v = value.trim();
   if (v) b[field] = v;
   else delete b[field];
+}
+
+// ───────────────────────── Nommer les accords écrits ─────────────────────────
+
+export interface NameChordsOptions {
+  notation: ChordNotation;
+  /** Une analyse par temps écrit, par pulsation de la mesure, ou par mesure. */
+  grouping: 'beat' | 'pulse' | 'bar';
+  /** Ajoute les notes qui sonnent en même temps sur les autres portées du même instrument. */
+  otherStaves: boolean;
+  /** N'écrit l'accord que s'il diffère du précédent. */
+  onlyChanges: boolean;
+  /** Remplace les accords déjà écrits. */
+  overwrite: boolean;
+  /** Accepte les quintes à vide (« C5 »). */
+  power: boolean;
+}
+
+export interface NameChordsResult { named: number; skipped: number }
+
+function beatOffsets(bar: BarM | undefined): { b: BeatM; t: number }[] {
+  let t = 0;
+  return (bar?.beats ?? []).map((b) => { const r = { b, t }; t += beatTicks(b); return r; });
+}
+
+/** Nomme les accords formés par les notes écrites dans la sélection. */
+export function nameChords(s: ScoreM, r: Range, o: NameChordsOptions): NameChordsResult {
+  const tr = s.tracks[r.track];
+  const own = voiceBars(tr?.staves[r.staff], r.voice);
+  const res: NameChordsResult = { named: 0, skipped: 0 };
+  if (!tr || !own) return res;
+  let prev = '';
+  for (let bi = r.from.bar; bi <= r.to.bar; bi++) {
+    const m = s.measures[bi];
+    if (!m) continue;
+    const full = measureTicks(m.num, m.den);
+    const a = bi === r.from.bar ? r.from.beat : 0;
+    const starts = beatOffsets(own[bi]);
+    const b = bi === r.to.bar ? r.to.beat : starts.length - 1;
+    const mine = starts.slice(a, b + 1);
+    if (!mine.length) continue;
+    const compound = m.den === 8 && m.num % 3 === 0 && m.num > 3;
+    const pulse = (compound ? 3 : 1) * Math.round(measureTicks(1, m.den));
+    const windows: [number, number][] = [];
+    if (o.grouping === 'beat') for (const x of mine) windows.push([x.t, x.t + beatTicks(x.b)]);
+    else {
+      const step = o.grouping === 'bar' ? full : pulse;
+      const first = mine[0]!.t;
+      const last = mine[mine.length - 1]!.t;
+      for (let t = Math.floor(first / step) * step; t <= last; t += step) windows.push([t, t + step]);
+    }
+    for (const [t0, t1] of windows) {
+      const mineIn = mine.filter((x) => x.t >= t0 && x.t < t1);
+      const notes: NoteM[] = mineIn.flatMap((x) => (x.b.rest ? [] : x.b.notes));
+      if (o.otherStaves) {
+        for (const st of tr.staves) for (const bars of [st.bars, st.bars2]) {
+          if (!bars || bars === own) continue;
+          for (const x of beatOffsets(bars[bi])) if (x.t >= t0 && x.t < t1 && !x.b.rest) notes.push(...x.b.notes);
+        }
+      }
+      const target = mineIn.find((x) => !x.b.rest);
+      if (!target) continue;
+      const guess = guessChord(notes.map((n) => n.midi), o.power);
+      if (!guess) { if (notes.length) res.skipped++; continue; }
+      const spell = (pc: number): RootSpelling => {
+        const n = notes.filter((x) => ((x.midi % 12) + 12) % 12 === pc).sort((p, q) => p.midi - q.midi)[0];
+        const sp = n ? spellNote(n, m.key) : spellNote({ midi: 60 + pc }, m.key);
+        return { letter: sp.letter, alter: sp.alter };
+      };
+      const name = chordName(guess, spell, o.notation);
+      if (target.b.chord && !o.overwrite) { prev = target.b.chord; continue; }
+      if (o.onlyChanges && name === prev) continue;
+      target.b.chord = name;
+      prev = name;
+      res.named++;
+    }
+  }
+  return res;
+}
+
+/** Efface les accords chiffrés de la sélection. */
+export function clearChords(s: ScoreM, r: Range): number {
+  let n = 0;
+  forEachBeat(s, r, (b) => { if (b.chord) { delete b.chord; n++; } });
+  return n;
 }
 
 // ───────────────────────── Mesures ─────────────────────────

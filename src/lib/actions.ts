@@ -612,3 +612,34 @@ export async function exportAudio(
 }
 
 export type { Selection };
+
+/** Nomme les accords écrits dans la sélection (ou dans toute la portée du curseur). */
+export function nameChords(o: ops.NameChordsOptions, whole: boolean) {
+  const c = caret();
+  let r = range();
+  if (whole) {
+    const bars = S().score.tracks[c.track]?.staves[c.staff]?.bars ?? [];
+    r = { track: c.track, staff: c.staff, from: { bar: 0, beat: 0 }, to: { bar: bars.length - 1, beat: 999 } };
+  }
+  if (!r) return;
+  let res: ops.NameChordsResult = { named: 0, skipped: 0 };
+  S().edit('Nommer les accords', (d) => { res = ops.nameChords(d, r!, o); });
+  S().notify(
+    res.named
+      ? `${res.named} accord${res.named > 1 ? 's' : ''} écrit${res.named > 1 ? 's' : ''}${res.skipped ? ` · ${res.skipped} groupe${res.skipped > 1 ? 's' : ''} de notes non reconnu${res.skipped > 1 ? 's' : ''}` : ''}.`
+      : res.skipped ? 'Aucun accord reconnu : essaie « Chaque mesure » ou « Inclure les autres portées ».' : 'Aucun accord à nommer dans cette sélection.',
+  );
+}
+
+export function clearChords(whole: boolean) {
+  const c = caret();
+  let r = range();
+  if (whole) {
+    const bars = S().score.tracks[c.track]?.staves[c.staff]?.bars ?? [];
+    r = { track: c.track, staff: c.staff, from: { bar: 0, beat: 0 }, to: { bar: bars.length - 1, beat: 999 } };
+  }
+  if (!r) return;
+  let n = 0;
+  S().edit('Effacer les accords', (d) => { n = ops.clearChords(d, r!); });
+  S().notify(n ? `${n} accord${n > 1 ? 's' : ''} effacé${n > 1 ? 's' : ''}.` : 'Aucun accord à effacer.');
+}

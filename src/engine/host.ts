@@ -6,7 +6,7 @@ import * as at from '@coderline/alphatab';
 import type { LayoutOptions, PageFormat, ScoreM, TrackM } from '../model/types';
 import { buildAlphaScore } from './buildScore';
 
-export type HostEvent = 'rendered' | 'state' | 'position' | 'ready' | 'soundfont' | 'bar' | 'error';
+export type HostEvent = 'rendered' | 'state' | 'position' | 'ready' | 'soundfont' | 'soundfontloaded' | 'bar' | 'error';
 type Listener = (payload?: any) => void;
 
 export interface ThemeColors {
@@ -128,6 +128,7 @@ class Host {
       this.soundFontProgress = e.total ? e.loaded / e.total : 0;
       this.emit('soundfont', this.soundFontProgress);
     });
+    api.soundFontLoaded.on(() => this.emit('soundfontloaded'));
     api.playerReady.on(() => {
       this.playerReady = true;
       this.emit('ready');
@@ -173,6 +174,34 @@ class Host {
     this.alphaScore = score;
     const indexes = model.tracks.map((_, i) => i);
     this.api.renderScore(score, indexes);
+  }
+
+  /** Re-rend la partition à la taille actuelle du conteneur (après un changement de mise en page). */
+  rerender() {
+    if (!this.api || !this.alphaScore) return;
+    this.api.render();
+  }
+
+  /** N'affiche que certaines pistes (null = toutes). Sans reconstruire la partition ni toucher à la lecture. */
+  showTracks(indices: number[] | null) {
+    if (!this.api || !this.alphaScore) return;
+    const all = this.alphaScore.tracks;
+    const list = (indices ?? all.map((_, i) => i)).map((i) => all[i]).filter(Boolean) as at.model.Track[];
+    if (list.length) this.api.renderTracks(list);
+  }
+
+  /** Remplace la banque de sons (SoundFont 2/3) par celle-ci. */
+  loadSoundFont(data: Uint8Array) {
+    if (!this.api) throw new Error('Lecteur pas encore prêt');
+    this.api.loadSoundFont(data, false);
+  }
+
+  /** Revient à la banque de sons fournie avec l'application. */
+  resetSoundFont() {
+    if (!this.api) return;
+    const base = import.meta.env.BASE_URL ?? '/';
+    this.api.resetSoundFonts();
+    this.api.loadSoundFontFromUrl(`${base}soundfont/sonivox.sf2`, false);
   }
 
   setTheme(dark: boolean) {

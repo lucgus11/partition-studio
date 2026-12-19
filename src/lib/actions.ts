@@ -643,3 +643,27 @@ export function clearChords(whole: boolean) {
   S().edit('Effacer les accords', (d) => { n = ops.clearChords(d, r!); });
   S().notify(n ? `${n} accord${n > 1 ? 's' : ''} effacé${n > 1 ? 's' : ''}.` : 'Aucun accord à effacer.');
 }
+
+// ───────────────────────── Mode lecture / entraînement ─────────────────────────
+
+export function enterReading() {
+  const st = S();
+  host.stop();
+  st.set({ reading: true, readingTracks: null, dialog: null, panel: null, selection: null });
+  setTimeout(() => host.rerender(), 80);
+}
+
+export function exitReading() {
+  const st = S();
+  host.stop();
+  st.set({ reading: false, readingTracks: null });
+  host.showTracks(null);
+  setTimeout(() => host.rerender(), 80);
+}
+
+/** Choisit les pistes affichées en mode lecture (au moins une). */
+export function setReadingTracks(tracks: number[] | null) {
+  if (tracks && !tracks.length) return;
+  S().set({ readingTracks: tracks });
+  host.showTracks(tracks);
+}

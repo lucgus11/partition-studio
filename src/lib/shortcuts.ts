@@ -16,6 +16,16 @@ export function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
       if (st.dialog) return;
+      if (st.reading) {
+        if (typing(e.target)) return;
+        if (e.key === ' ') { e.preventDefault(); host.playPause(); }
+        else if (e.key === 'Escape') { e.preventDefault(); if (document.fullscreenElement) void document.exitFullscreen(); else A.exitReading(); }
+        else if (e.key === 'Home') { e.preventDefault(); host.stop(); }
+        else if (e.key === '+' || e.key === '=') st.set({ zoom: Math.min(2.5, +(st.zoom + 0.1).toFixed(2)) });
+        else if (e.key === '-') st.set({ zoom: Math.max(0.5, +(st.zoom - 0.1).toFixed(2)) });
+        return;
+      }
+      if (e.altKey && e.code === 'KeyR') { e.preventDefault(); A.enterReading(); return; }
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key;
 

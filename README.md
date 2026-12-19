@@ -115,3 +115,12 @@ Le dialogue d'import propose de reconnaître : titre / compositeur / arrangeur /
 
 ## Nommer les accords écrits
 *Mesures → Nommer les accords de la sélection…* : sélectionne des mesures sur une portée (ex. main gauche) ; chaque groupe de notes (do-mi-sol) reçoit son nom (C, Am7, G7, C/E…), en notation anglo-saxonne ou française, par temps écrit, par pulsation (arpèges) ou par mesure. Options : inclure les autres portées, n'écrire que les changements, remplacer l'existant, quintes à vide, toute la portée. « Effacer les accords » retire ceux de la sélection. Un seul « Annuler » défait l'opération.
+
+## Banque de sons personnelle (SoundFont)
+*Fichier → Banque de sons (SoundFont)…* : choisis un fichier `.sf2` ou `.sf3` (General MIDI) sur ton ordinateur. Il remplace les sons de la lecture et reste mémorisé dans le navigateur (IndexedDB) : rien n'est envoyé en ligne, rien à mettre sur GitHub. « Revenir à la banque d'origine » rétablit les sons fournis.
+
+## Mode lecture / entraînement
+Bouton **▶ Mode lecture** (ou Alt+R) : la partition passe en grand, sans outils d'édition, avec le curseur de lecture. Touche une mesure pour y placer la lecture ; Espace = lecture/pause, Début = retour au début, +/− = zoom, Échap = quitter.
+- **Parties** : n'afficher qu'une partie et rendre « muette » celle que tu joues toi-même.
+- **Vitesse** de 25 % à 200 %, métronome, décompte, **boucle** sur des mesures, et **accélération progressive** (+5 % tous les N passages jusqu'à 100 %).
+- **Plein écran**, écran maintenu allumé pendant la lecture (si le navigateur le permet), disposition en pages ou en ligne défilante.

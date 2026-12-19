@@ -55,7 +55,11 @@ interface StoreState {
   speed: number;
   showTab: boolean;
   toast: { id: number; text: string; kind: 'info' | 'error' } | null;
-  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open' | 'layout' | 'omr' | 'chords';
+  /** Mode lecture / entraînement : partition plein écran, sans outils d'édition. */
+  reading: boolean;
+  /** Pistes affichées en mode lecture (null = toutes). */
+  readingTracks: number[] | null;
+  dialog: null | 'new' | 'transpose' | 'export' | 'shortcuts' | 'score-info' | 'open' | 'layout' | 'omr' | 'chords' | 'soundfont';
 
   edit: (label: string, fn: (draft: ScoreM) => void, selAfter?: Selection | null | 'keep' | (() => Selection | null)) => void;
   undo: () => void;
@@ -128,6 +132,8 @@ export const useStore = create<StoreState>((set, get) => ({
   speed: 1,
   showTab: true,
   toast: null,
+  reading: false,
+  readingTracks: null,
   dialog: null,
 
   edit: (label, fn, selAfter = 'keep') => {

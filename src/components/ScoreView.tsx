@@ -50,6 +50,7 @@ export function ScoreView() {
   const selection = useStore((s) => s.selection);
   const mode = useStore((s) => s.input.mode);
   const loop = useStore((s) => s.loop);
+  const reading = useStore((s) => s.reading);
   const [renderTick, setRenderTick] = useState(0);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,13 +79,28 @@ export function ScoreView() {
   }, [rev]);
   useEffect(() => host.setTheme(theme === 'dark'), [theme]);
   useEffect(() => host.setZoom(zoom), [zoom]);
+  // La largeur du conteneur change (panneaux, mode lecture, rotation) : on recompose la partition.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let last = el.clientWidth;
+    let t: ReturnType<typeof setTimeout>;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - last) < 8) return;
+      last = el.clientWidth;
+      clearTimeout(t);
+      t = setTimeout(() => host.rerender(), 250);
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); clearTimeout(t); };
+  }, []);
   useEffect(() => host.setLayout(layout), [layout]);
 
   // ── Rectangles de sélection (recalculés après chaque rendu)
   const selRects = useMemo(() => {
     void renderTick;
     const r = selectionRange(selection);
-    if (!r) return { rects: [] as Rect[], caret: null as Rect | null };
+    if (!r || reading) return { rects: [] as Rect[], caret: null as Rect | null };
     const rects: Rect[] = [];
     const score = useStore.getState().score;
     let caretRect: Rect | null = null;
@@ -104,7 +120,7 @@ export function ScoreView() {
       }
     }
     return { rects, caret: caretRect };
-  }, [selection, renderTick]);
+  }, [selection, renderTick, reading]);
 
   const loopRects = useMemo(() => {
     void renderTick;
@@ -157,6 +173,7 @@ export function ScoreView() {
   );
 
   const onMove = (e: React.PointerEvent) => {
+    if (reading) return;
     const { x, y } = local(e);
     const d = dragRef.current;
     if (d?.down) {
@@ -176,6 +193,7 @@ export function ScoreView() {
 
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    if (reading) { dragRef.current = { down: true, x: e.clientX, y: e.clientY, moved: false, t: Date.now(), hit: null, shift: false }; return; }
     const { x, y } = local(e);
     const hit = hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice);
     dragRef.current = { down: true, x: e.clientX, y: e.clientY, moved: false, t: Date.now(), hit, shift: e.shiftKey };
@@ -189,6 +207,14 @@ export function ScoreView() {
     const d = dragRef.current;
     dragRef.current = null;
     if (!d || !d.down) return;
+    if (reading) {
+      // En lecture : un toucher sur une mesure y place la tête de lecture.
+      if (d.moved) return;
+      const r = local(e);
+      const hit = hitTest(r.x, r.y, useStore.getState().zoom, 0);
+      if (hit) host.seekToBar(hit.bar);
+      return;
+    }
     const { x, y } = local(e);
     const hit = hitTest(x, y, useStore.getState().zoom, useStore.getState().input.voice) ?? d.hit;
     const st = useStore.getState();
@@ -223,6 +249,7 @@ export function ScoreView() {
   };
 
   const onDouble = (e: React.MouseEvent) => {
+    if (reading) return;
     const r = hostRef.current!.getBoundingClientRect();
     const hit = hitTest(e.clientX - r.left, e.clientY - r.top, useStore.getState().zoom, useStore.getState().input.voice);
     if (hit) selectBar(hit.bar, hit.track, hit.staff);
@@ -233,13 +260,13 @@ export function ScoreView() {
 
   return (
     <div ref={scrollRef} className="relative flex-1 overflow-auto bg-slate-200 dark:bg-slate-900" style={{ touchAction: 'pan-x pan-y pinch-zoom' }}>
-      <div className="mx-auto my-4 w-fit min-w-[min(100%,900px)] max-w-full rounded-lg bg-white shadow-xl ring-1 ring-black/5 dark:bg-slate-950 dark:ring-white/10" data-testid="paper">
+      <div className={`mx-auto ${reading ? "my-2" : "my-4"} w-fit min-w-[min(100%,900px)] max-w-full rounded-lg bg-white shadow-xl ring-1 ring-black/5 dark:bg-slate-950 dark:ring-white/10`} data-testid="paper">
         <div className="relative">
           <div ref={hostRef} />
           <div
             ref={layerRef}
             className="absolute inset-0"
-            style={{ zIndex: 10, cursor: mode === 'select' ? 'default' : 'crosshair', touchAction: 'pan-x pan-y pinch-zoom' }}
+            style={{ zIndex: 10, cursor: reading ? 'pointer' : mode === 'select' ? 'default' : 'crosshair', touchAction: 'pan-x pan-y pinch-zoom' }}
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}

@@ -40,6 +40,7 @@ export function Toolbar() {
           { label: 'Importer un PDF / scan (OMR)…', onClick: () => s.set({ dialog: 'omr' }) },
           { label: 'Enregistrer (.json)', hint: 'Ctrl+S', onClick: A.saveJson },
           { sep: true, label: '', onClick: () => {} },
+          { label: 'Banque de sons (SoundFont)…', onClick: () => s.set({ dialog: 'soundfont' }) },
           { label: 'Mise en page et affichage…', onClick: () => s.set({ dialog: 'layout' }) },
           { label: 'Exporter…', hint: 'Ctrl+E', onClick: () => s.set({ dialog: 'export' }) },
           { label: 'Imprimer / PDF', hint: 'Ctrl+P', onClick: () => A.exportPdf() },
@@ -68,6 +69,7 @@ export function Toolbar() {
           { label: 'Supprimer la sélection', danger: true, disabled: !hasSel, onClick: A.deleteMeasures },
         ]}
       />
+      <button className="btn" onClick={A.enterReading} title="Mode lecture : afficher la partition en grand et la jouer (Alt+R)"><span>▶</span><span className="hidden md:inline">Mode lecture</span></button>
       <button className="btn" onClick={() => s.set({ dialog: 'transpose' })} title="Transposer"><span>♯♭</span><span className="hidden md:inline">Transposer</span></button>
       <div className="mx-0.5 h-6 w-px shrink-0 bg-slate-300 dark:bg-slate-700" />
       <button className="btn btn-icon" title="Zoom arrière" aria-label="Zoom arrière" onClick={() => s.set({ zoom: Math.max(0.5, +(s.zoom - 0.1).toFixed(2)) })}><Icon name="zoomOut" /></button>
